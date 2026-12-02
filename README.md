@@ -54,11 +54,19 @@ open the Releases page on your phone, tap the `.apk`, and allow your browser to 
 Android only installs an update over an existing app if both are signed with the same key. Without the secrets below, each build gets a
 throwaway test signature, so updating means uninstalling, and **uninstalling erases Tally's data**.
 
-Create a key once, on any computer with Java:
+Create a key once, on any computer with Java (Temurin JDK 21 from adoptium.net if `keytool` isn't found).
+
+**Windows (PowerShell)**, one line each:
+
+```powershell
+keytool -genkeypair -keystore tally.keystore -storetype PKCS12 -alias tally -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=Tally"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\tally.keystore")) | Set-Clipboard
+```
+
+**macOS / Linux**:
 
 ```bash
-keytool -genkeypair -keystore tally.keystore -storetype PKCS12 -alias tally \
-  -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=Tally"
+keytool -genkeypair -keystore tally.keystore -storetype PKCS12 -alias tally -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=Tally"
 base64 -w0 tally.keystore > tally.keystore.b64     # macOS: base64 -i tally.keystore -o tally.keystore.b64
 ```
 
@@ -66,7 +74,7 @@ Then in GitHub: **Settings → Secrets and variables → Actions → New reposit
 
 | Secret | Value |
 |---|---|
-| `TALLY_KEYSTORE_BASE64` | the contents of `tally.keystore.b64` |
+| `TALLY_KEYSTORE_BASE64` | the copied text (Windows) or the contents of `tally.keystore.b64` |
 | `TALLY_STORE_PASSWORD` | the password you chose |
 | `TALLY_KEY_PASSWORD` | the same password (PKCS12 uses one) |
 
