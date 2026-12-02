@@ -120,7 +120,8 @@ export async function learnRule(payee, categoryId) {
 /** Post any recurring bills/income that have come due, up to today. Returns how many were added. */
 export async function postDueRecurring() {
   const t = today();
-  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active).toArray();
+  // amount 0 = a repeating category with no amount yet (it's taken from the first one you add): nothing to add
+  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active && !!r.amount).toArray();
   let n = 0;
   for (const r of due) {
     let next = r.next, guard = 0;

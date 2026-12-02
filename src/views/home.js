@@ -76,7 +76,7 @@ export async function render(view, ctx) {
       ${next.map((r) => { const c = refs.cat[r.categoryId]; const d = daysUntil(r.next); return `
         <div class="up-row"><span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
         <span class="row-main"><b>${esc(r.payee)}</b><small>${d <= 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days · ${esc(shortDate(r.next))}`}</small></span>
-        <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${money(r.amount, { sign: true })}</span></div>`; }).join("")}
+        <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span></div>`; }).join("")}
     </div>
   </section>` : ""}
 

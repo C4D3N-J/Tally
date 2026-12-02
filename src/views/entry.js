@@ -5,7 +5,7 @@ import { esc, money, today, dayLabel, currencySymbol } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
-import { editCategory } from "./category.js";
+import { editCategory, noteRepeatPaid } from "./category.js";
 import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
 export async function openEntry(ctx, { txn = null, from = null, kind = "expense" } = {}) {
@@ -149,7 +149,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const ob = e.target.closest("[data-other]");
     if (ob) {
       const other = catsFor(st.kind).find(isOther);
-      const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null, amount: cents() });
+      const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null });
       if (id == null) return;
       st.categoryId = id; st.picked = true; paintKind();
       const nb = el.querySelector(`[data-cat="${id}"]`) || el.querySelector("[data-other]");
@@ -200,6 +200,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const amount = st.kind === "income" ? cents() : -cents();
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId, importHash: txn?.importHash });
     if (st.payee) await learnRule(st.payee, st.categoryId);
+    await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn });
     buzz.ok();
     const btn = e.currentTarget;
     sparksAt(btn, "var(--au-c3)", 16);

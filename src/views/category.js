@@ -1,7 +1,7 @@
 // The category editor (new / edit), shared by the add sheet's "Other" tile and Settings > Categories, plus the colour
 // swatches and the searchable icon picker that the account editor uses too.
 import { db, PALETTE, postDueRecurring } from "../db.js";
-import { esc, today, addPeriod, currencySymbol } from "../fmt.js";
+import { esc, money, today, addPeriod } from "../fmt.js";
 import { icon, sheet, confirmSheet, toast } from "../ui.js";
 import { buzz, pop, sparksAt } from "../fx.js";
 import { EMOJI_SECTIONS, searchEmoji } from "../emoji.js";
@@ -66,18 +66,32 @@ export function linkedRepeat(categoryId) {
 }
 
 /**
+ * After a transaction is saved in a category that repeats: remember its amount (and account) for the next ones, and
+ * if it falls in the current period (after the previous due date), count it as this period's, so the schedule moves
+ * on and it isn't added twice.
+ */
+export async function noteRepeatPaid({ categoryId, amount, accountId, date, isNew = true }) {
+  const rep = categoryId ? await linkedRepeat(categoryId) : null;
+  if (!rep || !amount) return;
+  let next = rep.next, guard = 0;
+  if (!isNew) { await db.recurring.update(rep.id, { amount }); return; }   // editing an old one: just the amount
+  if (date > addPeriod(next, rep.every, -1)) while (next <= date && guard++ < 400) next = addPeriod(next, rep.every);
+  if (next === rep.next && date > addPeriod(rep.next, rep.every, -1)) next = addPeriod(rep.next, rep.every);   // paid a little early
+  await db.recurring.update(rep.id, { amount, accountId: accountId ?? rep.accountId, next });
+}
+
+/**
  * Opens the editor. `c` = the category to edit, or null for a new one.
  * opts.kind presets expense/income for a new one (and hides the switch); opts.fallback is a category to offer as
- * "Just use Other" instead; opts.amount (cents) pre-fills the repeat amount. Resolves with the saved (or fallback)
- * category id, or null if closed / deleted.
- * The "Repeats" switch gives the category its own repeating item (debit orders, salary...): Tally then adds that
- * transaction by itself on the next date and every period after, like the ones in Settings > Repeating.
+ * "Just use Other" instead. Resolves with the saved (or fallback) category id, or null if closed / deleted.
+ * The "Repeats" switch gives the category a schedule (how often + the next date) for debit orders, salary...
+ * There's no amount here: the amount comes from the add screen. Each time you add one in this category, Tally
+ * remembers its amount and from then on adds it by itself on schedule (see noteRepeatPaid).
  */
-export async function editCategory(ctx, c, from, { kind = null, fallback = null, amount = 0 } = {}) {
+export async function editCategory(ctx, c, from, { kind = null, fallback = null } = {}) {
   const st = { name: c?.name || "", emoji: c?.emoji || "✨", color: c?.color || PALETTE[(Math.random() * PALETTE.length) | 0], kind: c?.kind || kind || "expense" };
   const rep = c ? await linkedRepeat(c.id) : null;
-  const rs = { on: !!rep, every: rep?.every || "month", next: rep?.next || addPeriod(today(), "month"), nextTouched: !!rep,
-    amount: rep ? Math.abs(rep.amount) / 100 : amount > 0 ? amount / 100 : "" };
+  const rs = { on: !!rep, every: rep?.every || "month", next: rep?.next || addPeriod(today(), "month"), nextTouched: !!rep };
   const s = sheet(`
     <div class="pick-head"><span class="pick-preview row-ic lg" style="--c:${st.color}">${esc(st.emoji)}</span>
       <input class="input grow no-jelly" name="name" placeholder="${c ? "Name" : "Name your new category"}" value="${esc(st.name)}" maxlength="30"></div>
@@ -86,10 +100,10 @@ export async function editCategory(ctx, c, from, { kind = null, fallback = null,
       <label class="set-row"><span>${icon("repeat")}<span class="stack"><b>Repeats</b><small>Debit orders, salary, subscriptions…</small></span></span>
         <span class="switch"><input type="checkbox" data-repeat ${rs.on ? "checked" : ""}><i></i></span></label>
       <div class="repeat-fields">
-        <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="ramount" inputmode="decimal" placeholder="How much each time" value="${rs.amount}"></label>
         <div class="chips-scroll every">${EVERY.map((e) => `<button type="button" class="chip ${e === rs.every ? "on" : ""}" data-every="${e}">Every ${e}</button>`).join("")}</div>
         <label class="field">${icon("cal")}<span class="grow">Next one</span><input class="no-jelly" type="date" name="rnext" value="${rs.next}"></label>
-        <p class="fine">Tally adds it for you on that date, then every <span data-every-word>${rs.every}</span>. You'll find it in Settings → Repeating too.</p>
+        <p class="fine">${rep?.amount ? `Tally adds <b>${money(rep.amount)}</b> on that date, then every <span data-every-word>${rs.every}</span>: the amount of the last one you added. Add one with a new amount and it follows.`
+          : `Add the amount on the add screen as usual. From then on Tally adds it for you on that date, then every <span data-every-word>${rs.every}</span>, using the amount of the last one you added.`}</p>
       </div>
     </div>
     ${swatches(st.color)}${emojiPicker(st.emoji)}
@@ -116,15 +130,14 @@ export async function editCategory(ctx, c, from, { kind = null, fallback = null,
   s.el.querySelector("[data-save]").addEventListener("click", async (e) => {
     st.name = nameIn.value.trim();
     if (!st.name) { nameIn.focus(); return; }
-    const amt = Math.round(parseFloat(s.el.querySelector("[name=ramount]").value.replace(/[^\d.]/g, "")) * 100) || 0;
-    if (rs.on && amt <= 0) { s.el.querySelector("[name=ramount]").focus(); toast("How much is it each time?"); return; }
     let id = c?.id;
     if (c) await db.categories.update(c.id, { name: st.name, emoji: st.emoji, color: st.color });
     else id = await db.categories.add({ ...st, budget: 0, order: (await db.categories.count()) + 1 });
     let posted = 0;
     if (rs.on) {
       const accounts = await db.accounts.toArray();
-      const row = { payee: st.name, amount: st.kind === "income" ? amt : -amt, categoryId: id, every: rs.every, next: nextIn.value || addPeriod(today(), rs.every),
+      // the amount isn't set here: it's kept from the last one added (0 = none yet, so nothing is added until then)
+      const row = { payee: st.name, amount: rep?.amount || 0, categoryId: id, every: rs.every, next: nextIn.value || addPeriod(today(), rs.every),
         accountId: rep?.accountId ?? (accounts.find((a) => !a.archived) || accounts[0])?.id, active: rep ? rep.active : 1, fromCategory: 1 };
       if (rep) await db.recurring.update(rep.id, row); else await db.recurring.add(row);
       posted = await postDueRecurring();

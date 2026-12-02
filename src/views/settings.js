@@ -218,7 +218,7 @@ async function renderRecurring(view, ctx) {
     <div class="card list-card">${list.length ? list.map((r, i) => { const c = refs.cat[r.categoryId]; return `<button class="up-row rise ${r.active ? "" : "off"}" style="--i:${i + 1}" data-act="edit" data-id="${r.id}">
       <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
       <span class="row-main"><b>${esc(r.payee)}</b><small>Every ${esc(r.every)} · next ${esc(shortDate(r.next))}${r.active ? "" : " · paused"}</small></span>
-      <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${money(r.amount, { sign: true })}</span></button>`; }).join("") : `<p class="empty-line">Rent, subscriptions, pay day: add them once and Tally fills them in.</p>`}</div>`;
+      <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span></button>`; }).join("") : `<p class="empty-line">Rent, subscriptions, pay day: add them once and Tally fills them in.</p>`}</div>`;
   actions(view, {
     back: () => history.back(),
     new: (el) => editRecurring(ctx, null, el),
