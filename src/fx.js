@@ -291,36 +291,17 @@ export function pop(el) {
 }
 
 /**
- * Swap one page for the next. The old page is pinned where it was (position: fixed at its scroll offset) and slides
- * and fades away while the new one slides in, transform and opacity only, so nothing is snapshotted or re-blurred.
- * dir: "fwd" | "back" slide; "none" swap in place (cards still rise in); "same" swap with everything already settled
- * (used for refreshes after a save or delete, so the page doesn't replay its entrance).
+ * Swap one page for the next. The swap itself is instant: the old page goes, the new one takes its place, and its
+ * cards slide in from the side you're heading (the .rise stagger, with --rise-x set by direction). Nothing animates
+ * a whole page and two pages never overlap: on Android's WebView that combination made the glass tab bar and some
+ * cards drop out for a few frames (the black flashes).
+ * dir: "fwd" | "back" from the side; "none" straight up; "same" lands settled (refresh after a save or delete).
  */
-let leaving = [];
 export async function swapViews(oldEl, newEl, render, dir = "none") {
-  // a swap already under way finishes instantly
-  leaving.forEach((el) => el.remove());
-  leaving = [];
-  const moving = live() && (dir === "fwd" || dir === "back");
-  if (!moving) {
-    if (dir === "same") newEl.classList.add("still");
-    await render();
-    oldEl.replaceWith(newEl);
-    requestAnimationFrame(() => setTimeout(() => newEl.classList.remove("still"), 50));
-    return;
-  }
-  const y = scrollY;
+  newEl.dataset.dir = dir;
+  if (dir === "same" || !live()) newEl.classList.add("still");
   await render();                     // build the new page off-screen first, so it lands complete
-  oldEl.style.cssText += `;position:fixed;left:0;right:0;top:${-y}px;pointer-events:none;z-index:0`;
-  oldEl.removeAttribute("id");
-  oldEl.classList.add("leaving");
-  oldEl.after(newEl);
-  scrollTo(0, 0);
-  leaving.push(oldEl);
-  const s = dir === "fwd" ? 1 : -1;
-  const out = oldEl.animate([{ transform: "none", opacity: 1 }, { transform: `translate3d(${-9 * s}%,0,0) scale(.97)`, opacity: 0 }],
-    { duration: 240, easing: "cubic-bezier(.4,0,.8,.6)", fill: "forwards" });
-  newEl.animate([{ transform: `translate3d(${12 * s}%,0,0)`, opacity: 0 }, { transform: "none", opacity: 1 }],
-    { duration: 380, easing: "cubic-bezier(.2,.9,.25,1)" });
-  out.finished.catch(() => {}).then(() => { oldEl.remove(); leaving = leaving.filter((x) => x !== oldEl); });
+  oldEl.replaceWith(newEl);
+  if (dir !== "same") scrollTo(0, 0);
+  if (newEl.classList.contains("still")) requestAnimationFrame(() => setTimeout(() => newEl.classList.remove("still"), 50));
 }
