@@ -31,24 +31,30 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const isOther = (c) => c.name.trim().toLowerCase() === "other";
 
   const body = `
-    <div class="seg seg-kind" role="tablist">
-      <i class="seg-blob"></i>
-      <button role="tab" data-kind="expense">Expense</button>
-      <button role="tab" data-kind="income">Income</button>
+    <div class="entry-head">
+      <div class="seg seg-kind" role="tablist" aria-label="${txn ? "Edit" : "New"} transaction">
+        <i class="seg-blob"></i>
+        <button role="tab" data-kind="expense">Expense</button>
+        <button role="tab" data-kind="income">Income</button>
+      </div>
+      <button class="icon-btn" data-close aria-label="Close">${icon("x")}</button>
     </div>
     <div class="amount-wrap">
       <div class="amount" aria-live="polite"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
+      <button class="icon-btn amount-note ${st.note ? "on" : ""}" data-note-toggle aria-label="Add a note">${icon("edit")}</button>
       <button class="icon-btn amount-del no-buzz" data-del-key aria-label="Delete (hold to clear)">${icon("backspace")}</button>
       <div class="amount-calc" aria-live="polite"></div>
     </div>
     <div class="field-row">
-      <label class="field grow">${icon("tag")}<input class="no-jelly" name="payee" list="payees" placeholder="What was it?" autocomplete="off" value="${esc(st.payee)}" maxlength="80"></label>
-      <datalist id="payees">${payees.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
+      <div class="payee-wrap grow">
+        <label class="field">${icon("tag")}<input class="no-jelly" name="payee" placeholder="What was it?" autocomplete="off" value="${esc(st.payee)}" maxlength="80"></label>
+        <div class="sugg" role="listbox" aria-label="Suggestions"></div>
+      </div>
       <label class="field date-field">${icon("cal")}<span class="date-label"></span><input type="date" name="date" value="${st.date}" max="2100-12-31"></label>
     </div>
     <div class="cats" role="radiogroup" aria-label="Category"></div>
     ${refs.accounts.filter((a) => !a.archived).length > 1 ? `<div class="accts chips-scroll">${refs.accounts.filter((a) => !a.archived).map((a) => `<button class="chip" data-acct="${a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>` : ""}
-    <label class="field note-field">${icon("edit")}<input class="no-jelly" name="note" placeholder="Note (optional)" value="${esc(st.note)}" maxlength="140"></label>
+    <label class="field note-field" ${st.note ? "" : "hidden"}>${icon("edit")}<input class="no-jelly" name="note" placeholder="Note (optional)" value="${esc(st.note)}" maxlength="140"></label>
     <div class="keypad">
       ${["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", ".", "0", "=", "+"].map((k) => `<button class="key no-buzz ${"÷×−+".includes(k) ? "key-op" : k === "=" ? "key-eq" : ""}" data-key="${k}" aria-label="${{ "÷": "divide", "×": "times", "−": "minus", "+": "plus", "=": "equals" }[k] || k}">${k}</button>`).join("")}
     </div>
@@ -57,7 +63,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       <button class="btn btn-primary btn-big grow" data-save>${txn ? "Save changes" : "Add"}</button>
     </div>`;
 
-  const s = sheet(body, { from, title: txn ? "Edit" : "New", tall: true });
+  // no title bar: the Expense/Income switch and the close button share the top row, so the whole sheet fits a phone
+  const s = sheet(body, { from, tall: true });
   const el = s.el;
   const num = el.querySelector(".amount-num");
   const segEl = el.querySelector(".seg-kind");
@@ -110,6 +117,13 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     if (k === "=") { pop(el.querySelector(".amount")); sparksAt(el.querySelector(".amount-num"), "var(--au-c3)", 10); }
   });
   // backspace beside the amount: tap to delete one, hold to clear
+  // the note is tucked behind the pencil beside the amount until you want it
+  el.querySelector("[data-note-toggle]").addEventListener("click", (e) => {
+    const nf = el.querySelector(".note-field"), inp = nf.querySelector("input");
+    if (nf.hidden) { nf.hidden = false; e.currentTarget.classList.add("on"); inp.focus(); }
+    else if (!inp.value) { nf.hidden = true; e.currentTarget.classList.remove("on"); }
+    else inp.focus();
+  });
   const delBtn = el.querySelector("[data-del-key]");
   let hold = null;
   delBtn.addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "fired"; if (st.expr) { st.expr = ""; buzz.thud(); paintAmount(); shake(el.querySelector(".amount")); } }, 450); });
@@ -168,7 +182,26 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     if (b) { st.accountId = +b.dataset.acct; paintAcct(); }
   });
   const payeeIn = el.querySelector("[name=payee]");
+  // Suggestions from what you've typed before: a themed list floating over the sheet (it never moves anything else)
+  const suggEl = el.querySelector(".sugg");
+  const paintSugg = () => {
+    const q = payeeIn.value.trim().toLowerCase();
+    const hits = payees.filter((p) => p.toLowerCase() !== q && (!q || p.toLowerCase().includes(q))).slice(0, 5);
+    suggEl.innerHTML = hits.map((p) => `<button type="button" class="sugg-row" data-sugg="${esc(p)}">${icon("repeat")}<span>${esc(p)}</span></button>`).join("");
+    suggEl.classList.toggle("open", hits.length > 0 && document.activeElement === payeeIn);
+  };
+  payeeIn.addEventListener("focus", paintSugg);
+  payeeIn.addEventListener("blur", () => setTimeout(() => suggEl.classList.remove("open"), 120));
+  suggEl.addEventListener("pointerdown", (e) => e.preventDefault());   // keep the keyboard up while picking
+  suggEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-sugg]");
+    if (!b) return;
+    payeeIn.value = b.dataset.sugg; pop(b); buzz.soft();
+    payeeIn.dispatchEvent(new Event("input", { bubbles: true }));
+    suggEl.classList.remove("open"); payeeIn.blur();
+  });
   payeeIn.addEventListener("input", () => {
+    paintSugg();
     st.payee = payeeIn.value;
     if (st.picked) return;
     // Guess the category from what you've called this before
@@ -176,7 +209,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     if (guess && guess !== st.categoryId) {
       st.categoryId = guess; paintKind();
       const b = el.querySelector(`[data-cat="${guess}"]`) || el.querySelector("[data-other]");
-      b && b.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      if (b) pop(b);
     }
   });
   el.querySelector("[name=note]").addEventListener("input", (e) => (st.note = e.target.value));

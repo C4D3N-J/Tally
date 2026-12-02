@@ -6,6 +6,7 @@ import { esc, money, shortDate } from "../fmt.js";
 import { parseCSV, detectColumns, toTransactions, categorise } from "../csv.js";
 import { icon, actions, toast } from "../ui.js";
 import { buzz, confetti, countUp, shake } from "../fx.js";
+import { setSelect } from "../pickers.js";
 
 let state = null;
 
@@ -122,7 +123,7 @@ export async function render(view, ctx) {
         if (o !== row && !o.userPicked && o.payee === row.payee) {
           o.categoryId = row.categoryId;
           const s = view.querySelector(`.cat-select[data-i="${j}"]`);
-          if (s) { s.value = t.value; s.style.setProperty("--c", c?.color || "#64748b"); s.classList.toggle("unsorted", !c); }
+          if (s) { setSelect(s, t.value); s.style.setProperty("--c", c?.color || "#64748b"); s.classList.toggle("unsorted", !c); }
         }
       });
     }

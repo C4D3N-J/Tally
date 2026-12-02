@@ -29,7 +29,7 @@ export const buzz = {
 // once the finger has stayed put for a moment, or lifts without moving; a scroll (pointercancel, or moving more than
 // a few pixels) cancels it. The squash runs through the Web Animations API on the `scale` property, so it layers on
 // top of whatever CSS animation the element already has instead of replacing (and restarting) it.
-const JELLY = "button, a[href], [role='button'], .chip, .cat-pick, .key, label.set-row";
+const JELLY = "button, a[href], [role='button'], [data-act], .chip, .cat-pick, .key, label.set-row, .ring-card, .swatch, .emoji, .theme-card";
 const NO_JELLY = "input:not([type=checkbox]):not([type=file]), select, textarea, .no-jelly";
 const HOLD_MS = 90, SLOP = 9;
 let cand = null;
@@ -78,6 +78,32 @@ document.addEventListener("pointermove", (e) => {
 document.addEventListener("pointerup", () => { if (cand && !cand.fired) firePress(cand); cand = null; }, { capture: true, passive: true });
 document.addEventListener("pointercancel", dropPress, { capture: true, passive: true });
 window.addEventListener("scroll", dropPress, { passive: true, capture: true });
+
+// ---- 2b. jelly on change: switches, segmented controls, fields -------------------------------------------------------
+// Small wobbles on the thing that just changed, through `scale` only (cheap for the GPU), and only while it's on screen.
+export function wobble(el, amt = 1, ms = 520, pseudoElement) {
+  if (!el || !live()) return;
+  el.animate([
+    { scale: "1 1" },
+    { scale: `${1 + 0.12 * amt} ${1 - 0.1 * amt}`, offset: 0.25 },
+    { scale: `${1 - 0.06 * amt} ${1 + 0.06 * amt}`, offset: 0.5 },
+    { scale: `${1 + 0.025 * amt} ${1 - 0.02 * amt}`, offset: 0.75 },
+    { scale: "1 1" },
+  ], { duration: ms, easing: "cubic-bezier(.2,.9,.3,1.2)", pseudoElement });
+}
+document.addEventListener("change", (e) => {
+  const sw = e.target.closest?.(".switch");
+  if (sw) { wobble(sw, 0.5); wobble(sw.querySelector("i"), 1.4, 560, "::after"); }
+}, true);
+document.addEventListener("click", (e) => {
+  const seg = e.target.closest?.(".seg button")?.closest(".seg");
+  if (seg) requestAnimationFrame(() => wobble(seg.querySelector(".seg-blob"), 0.8, 600));
+}, true);
+document.addEventListener("focusin", (e) => {
+  const f = e.target.matches?.("input, textarea") && e.target.closest(".field, .search, .input");
+  if (f) wobble(f, 0.12, 420);
+  else if (e.target.matches?.(".input")) wobble(e.target, 0.12, 420);
+}, true);
 
 // ---- 3. tilt: the gyroscope leans the cards; sky.js reads it to drift the sky --------------------------------------
 // Each .tilt card carries --tx/--ty in -1..1, set on the cards themselves (setting them on the page root made the

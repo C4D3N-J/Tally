@@ -43,6 +43,10 @@ const stack = [];
  * Open a bottom sheet. html is its body. from: the element that opened it (it blooms out of that).
  * Returns { el, close(result) , done: Promise }.
  */
+// pickers.js registers itself here, so every sheet gets the themed date / list / search controls as it opens
+let upgradeControls = () => {};
+export function setSheetUpgrader(fn) { upgradeControls = fn; }
+
 export function sheet(html, { from = null, title = "", tall = false, onMount } = {}) {
   const scrim = document.createElement("div");
   scrim.className = "scrim";
@@ -53,6 +57,7 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
     </div>`;
   document.body.appendChild(scrim);
   const panel = scrim.querySelector(".sheet");
+  upgradeControls(panel);
   let resolve, closed = false;
   const done = new Promise((r) => (resolve = r));
   const ctl = {
@@ -73,7 +78,7 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
     scrim.classList.add("open");
     bloom(panel, from, { big: tall }).then(() => {
       ctl.settled = true; cover();
-      if (tall && window.ResizeObserver) new ResizeObserver(() => !closed && cover()).observe(panel);   // content grew or shrank
+      if (window.ResizeObserver) new ResizeObserver(() => !closed && cover()).observe(panel);   // content grew or shrank
     });
   });
   // Tap outside to close, but only when the tap also *started* outside: if the sheet moves under a finger (the keyboard
@@ -92,18 +97,22 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
 
 export function topSheet() { return stack[stack.length - 1]; }
 /**
- * Graphics memory: a full-height sheet hides nearly everything below it, but the phone still keeps all of it drawn
- * (the page, its cards, the sheet underneath...). With two tall sheets open that ran the GPU out of memory, and the
- * top sheet would drop out for a few frames at a time. So once a tall sheet has finished opening, everything it
- * covers stops being drawn (visibility: hidden) and the sky pauses. It all comes back the moment the sheet starts to
- * close or is dragged.
+ * Graphics memory: with sheets open the phone still keeps everything below them drawn, and with two tall sheets
+ * that ran the GPU short (the top sheet dropped out for a few frames at a time). So, once a sheet has finished
+ * opening:
+ *  - a sheet that's completely hidden behind a later one (its top edge is covered too) stops being drawn;
+ *  - the page stays visible (it shows above a sheet that doesn't fill the screen), but its looping animations and
+ *    the sky pause, so nothing behind the sheet is being redrawn.
+ * It all comes back the moment the sheet starts to close or is dragged.
  */
 function cover() {
-  let top = -1;
-  // only a sheet that really covers the screen (most of its height) may hide what's under it
-  stack.forEach((s, i) => { if (s.tall && s.settled && !s.dragging && s.el.offsetHeight > innerHeight * 0.8) top = i; });
-  stack.forEach((s, i) => s.scrim.classList.toggle("covered", i < top));
-  document.documentElement.classList.toggle("sheet-cover", top >= 0);
+  const live = stack.filter((s) => s.settled && !s.dragging);
+  stack.forEach((s) => {
+    const r = s.el.getBoundingClientRect();
+    const hidden = live.some((o) => stack.indexOf(o) > stack.indexOf(s) && o.el.getBoundingClientRect().top <= r.top + 1);
+    s.scrim.classList.toggle("covered", hidden);
+  });
+  document.documentElement.classList.toggle("sheet-cover", live.length > 0);
 }
 
 export function closeTop() { const s = topSheet(); if (s) { s.close(); return true; } return false; }

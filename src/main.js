@@ -5,10 +5,11 @@ import { App } from "@capacitor/app";
 import { ensureSeeded, loadRefs, getSetting, postDueRecurring } from "./db.js";
 import { setCurrency, guessCurrency, thisMonth, shiftMonth } from "./fmt.js";
 import { icon, closeTop, toast } from "./ui.js";
-import { swapViews, setHaptics, buzz, sparksAt, live } from "./fx.js";
+import { swapViews, setHaptics, buzz, sparksAt, live, wobble } from "./fx.js";
 import { openEntry } from "./views/entry.js";
 import { playIntro, introMode } from "./intro.js";
 import { startSky } from "./sky.js";
+import { upgrade } from "./pickers.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -118,6 +119,7 @@ function moveBlob(route) {
   const prev = parseFloat(blob.dataset.x || x);
   blob.dataset.x = x;
   blob.style.setProperty("--x", x + "px");
+  if (Math.abs(prev - x) > 4) wobble(btn.querySelector(".ic"), 1.1, 560);   // the new tab's icon does a little jelly
   // stretch towards where it's going, then settle (the liquid bit)
   if (live() && Math.abs(prev - x) > 4) {
     blob.animate([{ scale: "1 1" }, { scale: `${1 + Math.min(1.4, Math.abs(x - prev) / 90)} .7` }, { scale: ".9 1.12" }, { scale: "1 1" }],
@@ -142,7 +144,7 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   fresh.dataset.route = route;
   root.dataset.route = route;
   moveBlob(route);
-  await swapViews(old, fresh, () => mod.render(fresh, ctx, sub), dir);
+  await swapViews(old, fresh, async () => { await mod.render(fresh, ctx, sub); upgrade(fresh); }, dir);
   fresh.id = "view";
   if (keepScroll) scrollTo(0, y);
 }

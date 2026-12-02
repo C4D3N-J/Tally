@@ -157,7 +157,13 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* things arrive in a stagger */
 .rise { animation: rise .7s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
-@keyframes rise { from { opacity: 0; transform: translate3d(var(--rise-x, 0px), 18px, 0) scale(.97); } }
+/* cards land with a soft jelly settle (transform + opacity only) */
+@keyframes rise {
+  0% { opacity: 0; transform: translate3d(var(--rise-x, 0px), 18px, 0) scale(.96, .94); }
+  55% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.012, .99); }
+  78% { transform: translate3d(0, 0, 0) scale(.996, 1.006); }
+  100% { opacity: 1; transform: none; }
+}
 .view[data-dir="fwd"] { --rise-x: 28px; }
 .view[data-dir="back"] { --rise-x: -28px; }
 :root[data-motion="off"] .rise, :root[data-motion="off"] .row-wrap { animation: none; }
@@ -378,7 +384,9 @@ button:disabled { opacity: .4; cursor: default; }
   box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);   /* no big outer shadow: it made the layer far bigger */
 }
 /* a tall sheet has finished opening: stop drawing what it covers (see cover() in ui.js) */
-.scrim.covered, :root.sheet-cover #app, :root.sheet-cover .sky { visibility: hidden; }
+.scrim.covered { visibility: hidden; }
+/* behind an open sheet the page stays visible, but its looping animations hold still (see cover() in ui.js) */
+:root.sheet-cover #app *, :root.sheet-cover #app *::before, :root.sheet-cover #app *::after { animation-play-state: paused !important; }
 .sheet::before {
   content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; border-radius: 30px 30px 0 0;
   background: linear-gradient(90deg, var(--accent), var(--au-c2), var(--au-c3), var(--accent)); opacity: .8;
@@ -446,16 +454,14 @@ button:disabled { opacity: .4; cursor: default; }
 .field-row { display: flex; gap: 8px; }
 .field-row .field { margin-bottom: 10px; }
 .date-field { position: relative; flex: none; color: var(--ink-2); font-weight: 600; font-size: 14px; }
-.date-field input { position: absolute; inset: 0; opacity: 0; }
+.date-field input, .date-field .tdate { position: absolute; inset: 0; opacity: 0; width: 100%; }
 .note-field { margin-top: 2px; }
 .input { height: 52px; padding: 0 14px; border-radius: 16px; background: var(--au-glass-2); border: 1px solid var(--au-rim); color: var(--ink); font: inherit; font-size: 17px; outline: 0; }
 .input:focus { border-color: var(--accent); }
 
 /* category picker */
-.cats {
-  display: grid; grid-auto-flow: column; grid-auto-columns: 76px; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
-  margin: 2px -18px 10px; padding: 6px 18px 8px;
-}
+/* categories wrap onto rows that fit the screen: never a sideways scroll */
+.cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(58px, 18%), 1fr)); gap: 6px; margin: 0 0 8px; padding: 2px 0; }
 .cats::-webkit-scrollbar { display: none; }
 .cat-pick {
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px 8px; border-radius: 18px;
@@ -467,7 +473,7 @@ button:disabled { opacity: .4; cursor: default; }
 .cat-pick.on { background: color-mix(in srgb, var(--c) 26%, transparent); border-color: var(--c); box-shadow: 0 0 22px -6px var(--c); }
 .cat-pick.on span { transform: scale(1.22) rotate(-8deg); }
 .cat-pick.on small { color: var(--ink); }
-@keyframes cat-in { from { opacity: 0; transform: scale(.6); } }
+@keyframes cat-in { 0% { opacity: 0; transform: scale(.6); } 55% { opacity: 1; transform: scale(1.08, .94); } 78% { transform: scale(.97, 1.03); } 100% { opacity: 1; transform: none; } }
 .accts { margin: 0 -18px 6px; padding-inline: 18px; }
 
 /* ---- toasts ----------------------------------------------------------------------------------------------------- */
@@ -483,7 +489,7 @@ button:disabled { opacity: .4; cursor: default; }
 .toast-btn { color: var(--accent-2); font-weight: 750; padding: 4px 6px; margin: -4px -6px; }
 .toast-timer { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: linear-gradient(90deg, var(--accent), var(--au-c3)); transform-origin: left; animation: timer linear forwards; }
 @keyframes timer { to { transform: scaleX(0); } }
-@keyframes toast-in { from { transform: translateY(30px) scale(.9); opacity: 0; } }
+@keyframes toast-in { 0% { transform: translateY(30px) scale(.9); opacity: 0; } 55% { transform: translateY(-3px) scale(1.04, .96); opacity: 1; } 80% { transform: scale(.98, 1.02); } 100% { transform: none; opacity: 1; } }
 @keyframes toast-out { to { transform: translateY(20px) scale(.94); opacity: 0; } }
 
 /* ---- budgets ---------------------------------------------------------------------------------------------------- */
@@ -733,3 +739,76 @@ button:disabled { opacity: .4; cursor: default; }
   .tilt { transform: none !important; }
 }
 .field input[type="date"]:not(.date-field input) { flex: none; min-width: 9.5em; text-align: right; }
+
+/* ---- windows: fit the screen, never scroll sideways ---------------------------------------------------------------- */
+.sheet { overflow-x: hidden; overflow-x: clip; }
+.sheet-body { min-width: 0; }
+.sheet .chips-scroll { flex-wrap: wrap; overflow: visible; margin: 0 0 10px; padding: 2px 0 4px; gap: 8px; touch-action: auto; }
+.sheet .chips-scroll .chip { flex: 0 1 auto; }
+.repeat-fields .every { margin: 0 0 10px; padding-inline: 0; }
+.cat-pick { padding: 6px 1px 5px; gap: 2px; border-radius: 14px; min-width: 0; }
+.cat-pick span { font-size: 20px; line-height: 1.2; }
+.cat-pick small { font-size: 10px; }
+.cat-pick.cat-other:not(.on) span { height: 24px; }
+.key { height: 46px; }
+.keypad { gap: 7px; margin: 8px 0 10px; }
+.amount-wrap .amount { height: 60px; }
+.amount-del { top: 8px; }
+.amount-wrap { margin-bottom: 8px; }
+
+/* ---- themed controls (pickers.js) ------------------------------------------------------------------------------------ */
+.tsel { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; background-image: none !important; cursor: pointer; }
+.tsel .tsel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsel .tsel-ic { width: 16px; height: 16px; flex: none; opacity: .7; }
+.select.tsel { padding: 0 10px 0 12px; }
+.cat-select.tsel { padding: 0 8px 0 10px; }
+.tdate { color: var(--ink); font: inherit; font-size: 15px; font-weight: 650; background: none; border: 0; padding: 0; text-align: right; white-space: nowrap; }
+.field .tdate { margin-left: auto; }
+.tclear { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-3); background: var(--au-glass-2);
+  opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity .2s, transform .35s var(--au-spring); }
+.tclear.on { opacity: 1; transform: none; pointer-events: auto; }
+.tclear .ic { width: 16px; height: 16px; }
+input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { display: none; -webkit-appearance: none; }
+
+/* calendar */
+.dp { padding-bottom: 4px; }
+.dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.dp-title { font-size: 17px; font-weight: 700; display: inline-block; }
+.dp-dow, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dp-dow span { text-align: center; font-size: 11.5px; font-weight: 700; color: var(--ink-3); padding: 4px 0; }
+.dp-day { aspect-ratio: 1; max-height: 50px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ink); display: grid; place-items: center;
+  transition: background-color .25s, color .25s, box-shadow .25s; }
+.dp-day.out { color: var(--ink-3); opacity: .45; }
+.dp-day.today { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); color: var(--accent-2); }
+.dp-day.on { background: linear-gradient(135deg, var(--accent), var(--au-c2)); color: #fff; box-shadow: 0 8px 20px -8px var(--accent); }
+.dp-day:disabled { opacity: .2; }
+.dp-quick { display: flex; gap: 8px; margin-top: 12px; }
+
+/* list picker */
+.pk-list { display: grid; gap: 4px; padding-bottom: 6px; }
+.pk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; padding: 0 14px; border-radius: 14px; text-align: left;
+  font-size: 15.5px; font-weight: 600; color: var(--ink); background: var(--au-glass-2); border: 1px solid transparent; transition: background-color .25s, border-color .25s; }
+.pk-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pk-row .ic { width: 18px; height: 18px; color: var(--accent-2); flex: none; }
+
+/* payee suggestions: float over the sheet, never push it around */
+.payee-wrap { position: relative; min-width: 0; }
+.sugg { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% - 6px); display: grid; padding: 6px; border-radius: 16px;
+  background: var(--panel-2); border: 1px solid var(--au-rim); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .8);
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top center; pointer-events: none; transition: opacity .18s, transform .35s var(--au-spring); }
+.sugg.open { opacity: 1; transform: none; pointer-events: auto; }
+.sugg-row { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; border-radius: 11px; text-align: left; font-size: 15px; font-weight: 550; color: var(--ink); }
+.sugg-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg-row .ic { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
+.sugg-row:active { background: var(--au-glass-2); }
+
+/* add sheet: Expense/Income + close share the top row; the note hides behind a pencil beside the amount */
+.entry-head { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.entry-head .seg { flex: 1; margin: 0; }
+.entry-head .icon-btn { width: 44px; height: 44px; border-radius: 14px; flex: none; }
+.amount-note { position: absolute; left: 0; top: 8px; width: 44px; height: 44px; border-radius: 14px; color: var(--ink-3); }
+.amount-note .ic { width: 20px; height: 20px; }
+.amount-note.on { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.note-field[hidden] { display: none; }
+.note-field:not([hidden]) { animation: rise .45s both; }
