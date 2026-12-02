@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="cobalt" data-motion="full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#04070f" />
+    <meta name="color-scheme" content="dark light" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' https://localhost capacitor: http://localhost:*; object-src 'none'; base-uri 'none'" />
+    <title>Tally</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div class="sky" aria-hidden="true"><i class="sky-a"></i><i class="sky-b"></i><i class="sky-c"></i><i class="stars"></i><i class="sky-grid"></i></div>
+    <div id="app"></div>
+    <div id="splash" aria-hidden="true">
+      <div class="splash-mark">
+        <svg viewBox="0 0 64 64" width="84" height="84"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
+          <rect x="4" y="4" width="56" height="56" rx="18" fill="url(#sg)"/>
+          <path class="splash-t" d="M20 22h24M32 22v22" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+        </svg>
+        <b>Tally</b>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

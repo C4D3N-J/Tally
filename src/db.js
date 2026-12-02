@@ -1,0 +1,198 @@
+// Everything lives on the phone, in IndexedDB (via Dexie). Amounts are integer cents: negative = money out.
+import Dexie from "dexie";
+import { today, addPeriod, monthBounds, iso } from "./fmt.js";
+import { ruleKey } from "./csv.js";
+
+export const db = new Dexie("tally");
+db.version(1).stores({
+  accounts: "++id, name, archived",
+  categories: "++id, name, kind, order",
+  txns: "++id, date, categoryId, accountId, importHash, recurringId, [accountId+date]",
+  recurring: "++id, next, active",
+  rules: "++id, &match",
+  kv: "key",
+});
+
+export const PALETTE = ["#3b82f6", "#8b5cf6", "#ec4899", "#f43f5e", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#14b8a6", "#06b6d4", "#0ea5e9", "#6366f1", "#a855f7", "#d946ef", "#64748b"];
+
+const DEFAULT_CATEGORIES = [
+  ["Groceries", "🛒", "#22c55e", "expense", 60000],
+  ["Eating out", "🍜", "#f97316", "expense", 25000],
+  ["Transport", "🚗", "#0ea5e9", "expense", 20000],
+  ["Bills", "💡", "#eab308", "expense", 40000],
+  ["Home", "🏠", "#8b5cf6", "expense", 0],
+  ["Subscriptions", "📺", "#ec4899", "expense", 6000],
+  ["Shopping", "🛍️", "#d946ef", "expense", 15000],
+  ["Health", "💊", "#14b8a6", "expense", 10000],
+  ["Fun", "🎉", "#f43f5e", "expense", 10000],
+  ["Gifts", "🎁", "#a855f7", "expense", 0],
+  ["Other", "✨", "#64748b", "expense", 0],
+  ["Income", "💰", "#22c55e", "income", 0],
+  ["Side hustle", "🚀", "#06b6d4", "income", 0],
+  ["Refunds", "↩️", "#84cc16", "income", 0],
+];
+
+// ---- settings ---------------------------------------------------------------------------------------------------
+export async function getSetting(key, fallback) {
+  const row = await db.kv.get(key);
+  return row ? row.value : fallback;
+}
+export async function setSetting(key, value) { await db.kv.put({ key, value }); }
+
+// ---- first run --------------------------------------------------------------------------------------------------
+export async function ensureSeeded() {
+  if (await getSetting("seeded", false)) return false;
+  await db.transaction("rw", db.categories, db.accounts, db.kv, async () => {
+    if ((await db.categories.count()) === 0) {
+      await db.categories.bulkAdd(DEFAULT_CATEGORIES.map(([name, emoji, color, kind, budget], order) => ({ name, emoji, color, kind, budget, order })));
+    }
+    if ((await db.accounts.count()) === 0) {
+      await db.accounts.add({ name: "Everyday", emoji: "💳", color: "#3b82f6", type: "bank", opening: 0, archived: 0, createdAt: Date.now() });
+    }
+    await setSetting("seeded", true);
+  });
+  return true;
+}
+
+// ---- reads ------------------------------------------------------------------------------------------------------
+export async function loadRefs() {
+  const [categories, accounts] = await Promise.all([db.categories.orderBy("order").toArray(), db.accounts.toArray()]);
+  return {
+    categories, accounts,
+    cat: Object.fromEntries(categories.map((c) => [c.id, c])),
+    acct: Object.fromEntries(accounts.map((a) => [a.id, a])),
+  };
+}
+
+export function txnsBetween(start, end) {
+  return db.txns.where("date").between(start, end, true, true).toArray();
+}
+
+export async function monthSummary(key) {
+  const { start, end, days } = monthBounds(key);
+  const list = await txnsBetween(start, end);
+  let income = 0, spent = 0;
+  const byCat = {};
+  const daily = new Array(days).fill(0);
+  for (const t of list) {
+    if (t.transfer) continue;
+    if (t.amount > 0) income += t.amount;
+    else {
+      spent += -t.amount;
+      daily[+t.date.slice(8) - 1] += -t.amount;
+    }
+    byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
+  }
+  return { key, list, income, spent, net: income - spent, byCat, daily, days };
+}
+
+export async function balances() {
+  const accounts = await db.accounts.toArray();
+  const sums = {};
+  await db.txns.each((t) => { sums[t.accountId] = (sums[t.accountId] || 0) + t.amount; });
+  const out = accounts.map((a) => ({ ...a, balance: (a.opening || 0) + (sums[a.id] || 0) }));
+  return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0) };
+}
+
+// ---- writes -----------------------------------------------------------------------------------------------------
+export async function saveTxn(t) {
+  const now = Date.now();
+  const row = {
+    date: t.date || today(), amount: Math.round(t.amount), categoryId: t.categoryId ?? null, accountId: t.accountId,
+    payee: (t.payee || "").trim(), note: (t.note || "").trim(), importHash: t.importHash || null,
+    recurringId: t.recurringId || null, updatedAt: now,
+  };
+  if (t.id) { await db.txns.update(t.id, row); return t.id; }
+  return db.txns.add({ ...row, createdAt: now });
+}
+
+/** Remember "this payee goes in this category" so imports and the add sheet can suggest it next time. */
+export async function learnRule(payee, categoryId) {
+  const match = ruleKey(payee);
+  if (!match || match.length < 3 || !categoryId) return;
+  const existing = await db.rules.where("match").equals(match).first();
+  if (existing) await db.rules.update(existing.id, { categoryId });
+  else await db.rules.add({ match, categoryId });
+}
+
+/** Post any recurring bills/income that have come due, up to today. Returns how many were added. */
+export async function postDueRecurring() {
+  const t = today();
+  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active).toArray();
+  let n = 0;
+  for (const r of due) {
+    let next = r.next, guard = 0;
+    while (next <= t && guard++ < 60) {
+      await saveTxn({ date: next, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      next = addPeriod(next, r.every);
+      n++;
+    }
+    await db.recurring.update(r.id, { next });
+  }
+  return n;
+}
+
+export async function upcoming(limit = 5) {
+  return (await db.recurring.orderBy("next").filter((r) => r.active).toArray()).slice(0, limit);
+}
+
+// ---- backup -----------------------------------------------------------------------------------------------------
+export async function exportAll() {
+  const out = { app: "tally", version: 1, exportedAt: new Date().toISOString() };
+  for (const t of ["accounts", "categories", "txns", "recurring", "rules", "kv"]) out[t] = await db[t].toArray();
+  return out;
+}
+
+export async function importAll(data) {
+  if (!data || data.app !== "tally") throw new Error("That file isn't a Tally backup.");
+  const tables = ["accounts", "categories", "txns", "recurring", "rules", "kv"];
+  await db.transaction("rw", tables.map((t) => db[t]), async () => {
+    for (const t of tables) { await db[t].clear(); if (Array.isArray(data[t])) await db[t].bulkAdd(data[t]); }
+  });
+}
+
+export async function wipeAll() {
+  await db.delete();
+  await db.open();
+}
+
+// ---- demo data: a believable few months so the charts have something to say ----------------------------------------
+export async function loadDemo() {
+  const { categories, accounts } = await loadRefs();
+  const by = Object.fromEntries(categories.map((c) => [c.name, c.id]));
+  let acct = accounts[0]?.id;
+  if (!acct) acct = await db.accounts.add({ name: "Everyday", emoji: "💳", color: "#3b82f6", type: "bank", opening: 0, archived: 0, createdAt: Date.now() });
+  const savings = await db.accounts.add({ name: "Savings", emoji: "🏦", color: "#22c55e", type: "savings", opening: 850000, archived: 0, createdAt: Date.now() });
+  const rnd = (a, b) => Math.round(a + Math.random() * (b - a));
+  const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const rows = [];
+  const end = new Date();
+  const start = new Date(end.getFullYear(), end.getMonth() - 5, 1);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const day = iso(d), dom = d.getDate(), dow = d.getDay();
+    const add = (cat, amount, payee) => rows.push({ date: day, amount, categoryId: by[cat], accountId: acct, payee, note: "", createdAt: Date.now(), updatedAt: Date.now() });
+    if (dom === 1 || dom === 15) add("Income", 265000, "Salary");
+    if (dom === 3) add("Home", -180000, "Rent");
+    if (dom === 8) add("Bills", -rnd(9000, 16000), pickOne(["Energy Co", "Power & Gas"]));
+    if (dom === 12) add("Bills", -7500, "Mobile + Internet");
+    if (dom === 5) add("Subscriptions", -2299, "Netflix");
+    if (dom === 9) add("Subscriptions", -1399, "Spotify");
+    if (dow === 6 || dow === 2) add("Groceries", -rnd(4000, 14000), pickOne(["Woolworths", "Coles", "Aldi"]));
+    if (Math.random() < 0.45) add("Eating out", -rnd(600, 5500), pickOne(["Corner Café", "Sushi Train", "Pizza Place", "Burger Bar", "Thai Express", "Uber Eats"]));
+    if (Math.random() < 0.3) add("Transport", -rnd(400, 7000), pickOne(["Uber", "Fuel", "Parking", "Train"]));
+    if (Math.random() < 0.12) add("Shopping", -rnd(1500, 16000), pickOne(["Kmart", "Amazon", "JB Hi-Fi", "Uniqlo"]));
+    if (Math.random() < 0.06) add("Health", -rnd(1500, 9000), pickOne(["Chemist", "Physio", "Gym"]));
+    if (Math.random() < 0.08) add("Fun", -rnd(1500, 9000), pickOne(["Cinema", "Concert", "Bowling", "Steam"]));
+    if (Math.random() < 0.04) add("Side hustle", rnd(5000, 40000), pickOne(["Etsy payout", "Freelance job"]));
+  }
+  await db.txns.bulkAdd(rows);
+  const next = (dom) => { const n = new Date(); n.setDate(dom); if (iso(n) <= today()) n.setMonth(n.getMonth() + 1); return iso(n); };
+  await db.recurring.bulkAdd([
+    { payee: "Rent", amount: -180000, categoryId: by.Home, accountId: acct, every: "month", next: next(3), active: 1 },
+    { payee: "Netflix", amount: -2299, categoryId: by.Subscriptions, accountId: acct, every: "month", next: next(5), active: 1 },
+    { payee: "Spotify", amount: -1399, categoryId: by.Subscriptions, accountId: acct, every: "month", next: next(9), active: 1 },
+    { payee: "Mobile + Internet", amount: -7500, categoryId: by.Bills, accountId: acct, every: "month", next: next(12), active: 1 },
+  ]);
+  await db.categories.where("name").equals("Home").modify({ budget: 180000 });
+  return { savings };
+}

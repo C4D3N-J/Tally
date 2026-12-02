@@ -1,0 +1,304 @@
+import { Capacitor } from "@capacitor/core";
+import { db, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
+import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol } from "../fmt.js";
+import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
+import { buzz, sparksAt, confetti, pop } from "../fx.js";
+
+export const THEMES = [
+  { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
+  { key: "purple", name: "Nebula", c: ["#a855f7", "#ec4899", "#38bdf8"] },
+  { key: "red", name: "Ember", c: ["#ef4444", "#f59e0b", "#ec4899"] },
+  { key: "emerald", name: "Borealis", c: ["#10b981", "#22d3ee", "#a3e635"] },
+  { key: "light", name: "Daylight", c: ["#2563eb", "#7c3aed", "#0ea5e9"] },
+];
+
+export async function render(view, ctx, sub) {
+  if (sub === "recurring") return renderRecurring(view, ctx);
+  if (sub === "categories") return renderCategories(view, ctx);
+  if (sub === "accounts") return renderAccounts(view, ctx);
+  if (sub === "import") return (await import("./import.js")).render(view, ctx);
+
+  const s = ctx.settings;
+  const [nTx, nRec] = await Promise.all([db.txns.count(), db.recurring.count()]);
+  view.innerHTML = `
+  <header class="top"><button class="icon-btn" data-act="back" aria-label="Back">${icon("left")}</button>
+    <div class="top-titles center"><h1 class="title-glow">Settings</h1></div><span class="icon-btn ghost"></span></header>
+
+  <section class="rise" style="--i:0"><div class="sec-head"><h2>Look</h2></div>
+    <div class="theme-grid">${THEMES.map((t) => `
+      <button class="theme-card tilt ${s.theme === t.key ? "on" : ""}" data-act="theme" data-k="${t.key}" style="--a:${t.c[0]};--b:${t.c[1]};--d:${t.c[2]}">
+        <span class="theme-sky ${t.key === "light" ? "light" : ""}"><i></i><i></i><i></i></span><b>${esc(t.name)}</b></button>`).join("")}</div>
+  </section>
+
+  <section class="card settings-list rise" style="--i:1">
+    <div class="set-row"><span>${icon("bolt")}<b>Motion</b></span>
+      <div class="seg seg-sm seg-motion" data-on="${s.motion}"><i class="seg-blob"></i>
+        ${["full", "calm", "off"].map((m) => `<button data-act="motion" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div></div>
+    <label class="set-row"><span>${icon("phone")}<b>Haptics</b></span>
+      <span class="switch"><input type="checkbox" data-set="haptics" ${s.haptics ? "checked" : ""}><i></i></span></label>
+    <label class="set-row"><span><em class="cur-badge">${esc(currencySymbol())}</em><b>Currency</b></span>
+      <select class="select" data-set="currency">${CURRENCIES.map((c) => `<option ${c === getCurrency() ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+  </section>
+
+  <section class="card settings-list rise" style="--i:2">
+    <button class="set-row" data-act="go" data-to="settings/accounts"><span>${icon("wallet")}<b>Accounts</b></span><small>${ctx.refs.accounts.length} ${icon("right")}</small></button>
+    <button class="set-row" data-act="go" data-to="settings/categories"><span>${icon("tag")}<b>Categories</b></span><small>${ctx.refs.categories.length} ${icon("right")}</small></button>
+    <button class="set-row" data-act="go" data-to="settings/recurring"><span>${icon("repeat")}<b>Repeating</b></span><small>${nRec} ${icon("right")}</small></button>
+  </section>
+
+  <section class="card settings-list rise" style="--i:3">
+    <button class="set-row" data-act="go" data-to="settings/import"><span>${icon("upload")}<b>Import bank CSV</b></span><small>${icon("right")}</small></button>
+    <button class="set-row" data-act="backup"><span>${icon("download")}<b>Back up everything</b></span><small>${nTx} items</small></button>
+    <label class="set-row"><span>${icon("file")}<b>Restore a backup</b></span><small>${icon("right")}</small><input type="file" accept="application/json,.json,*/*" data-restore hidden></label>
+  </section>
+
+  <section class="card settings-list rise" style="--i:4">
+    <button class="set-row" data-act="demo"><span>${icon("spark")}<b>Add demo data</b></span></button>
+    <button class="set-row danger" data-act="wipe"><span>${icon("trash")}<b>Erase everything</b></span></button>
+  </section>
+  <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data never leaves this phone</p>`;
+
+  actions(view, {
+    back: () => history.back(),
+    go: (el) => ctx.go(el.dataset.to),
+    theme: async (el) => {
+      await setSetting("theme", el.dataset.k);
+      await ctx.applySettings({ theme: el.dataset.k });
+      view.querySelectorAll(".theme-card").forEach((c) => c.classList.toggle("on", c === el));
+      sparksAt(el, getComputedStyle(el).getPropertyValue("--a"), 14);
+    },
+    motion: async (el) => {
+      await setSetting("motion", el.dataset.m);
+      await ctx.applySettings({ motion: el.dataset.m });
+      view.querySelector(".seg-motion").dataset.on = el.dataset.m;
+    },
+    backup: async (el) => {
+      const data = JSON.stringify(await exportAll());
+      await saveFile(`tally-backup-${today()}.json`, data, "application/json");
+      buzz.ok(); sparksAt(el, "var(--good)");
+    },
+    demo: async (el) => {
+      const ok = await confirmSheet({ title: "Add demo data?", body: "Adds six months of made-up transactions so you can see the charts. You can erase it all later.", yes: "Add it", from: el });
+      if (!ok) return;
+      await loadDemo();
+      await ctx.refresh({ refs: true });
+      confetti();
+      ctx.go("home");
+    },
+    wipe: async (el) => {
+      const ok = await confirmSheet({ title: "Erase everything?", body: "Every transaction, budget, account and setting on this phone. This can't be undone, so back up first if you might want it.", yes: "Erase", danger: true, from: el });
+      if (!ok) return;
+      await wipeAll();
+      await ensureSeeded();
+      await ctx.refresh({ refs: true, settings: true });
+      toast("All clear. Fresh start.");
+      ctx.go("home");
+    },
+  });
+  view.addEventListener("change", async (e) => {
+    const k = e.target.dataset.set;
+    if (k === "haptics") { await setSetting("haptics", e.target.checked); ctx.applySettings({ haptics: e.target.checked }); buzz.tap(); }
+    if (k === "currency") { await setSetting("currency", e.target.value); await ctx.applySettings({ currency: e.target.value }); ctx.refresh(); }
+    if (e.target.matches("[data-restore]")) {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        const ok = await confirmSheet({ title: "Restore this backup?", body: `It replaces everything on this phone with ${data.txns?.length ?? 0} transactions from ${data.exportedAt ? new Date(data.exportedAt).toLocaleDateString() : "the file"}.`, yes: "Restore", danger: true });
+        if (!ok) return;
+        await importAll(data);
+        await ctx.refresh({ refs: true, settings: true });
+        toast("Backup restored"); confetti();
+        ctx.go("home");
+      } catch (err) { toast(err.message || "That file couldn't be read", { tone: "bad" }); }
+      e.target.value = "";
+    }
+  });
+}
+
+/** Save a file: on the phone, through the share sheet (Drive, Files, email...); in a browser, as a download. */
+export async function saveFile(name, text, mime) {
+  if (Capacitor.isNativePlatform()) {
+    const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+    const { Share } = await import("@capacitor/share");
+    const res = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+    await Share.share({ title: name, files: [res.uri], dialogTitle: "Save your Tally backup" }).catch(() => {});
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+}
+
+// ---- sub pages --------------------------------------------------------------------------------------------------
+function subHeader(title) {
+  return `<header class="top"><button class="icon-btn" data-act="back" aria-label="Back">${icon("left")}</button>
+    <div class="top-titles center"><h1 class="title-glow">${esc(title)}</h1></div><button class="icon-btn" data-act="new" aria-label="Add">${icon("plus")}</button></header>`;
+}
+
+function swatches(current) {
+  return `<div class="swatches">${PALETTE.map((c) => `<button type="button" class="swatch ${c === current ? "on" : ""}" data-color="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div>`;
+}
+const EMOJI = ["🛒", "🍜", "☕", "🍺", "🚗", "⛽", "🚆", "✈️", "💡", "📱", "🏠", "🛋️", "📺", "🎮", "🛍️", "👕", "💊", "🏋️", "🎉", "🎁", "🐶", "👶", "📚", "🎓", "💼", "💰", "🚀", "↩️", "🏦", "💳", "💵", "🪙", "✨", "🧾", "🔧", "🌱"];
+function emojiPicker(current) {
+  return `<div class="emoji-grid">${EMOJI.map((e) => `<button type="button" class="emoji ${e === current ? "on" : ""}" data-emoji="${e}">${e}</button>`).join("")}</div>`;
+}
+function wirePickers(el, st) {
+  el.addEventListener("click", (e) => {
+    const sw = e.target.closest("[data-color]"), em = e.target.closest("[data-emoji]");
+    if (sw) { st.color = sw.dataset.color; el.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === sw)); pop(sw); }
+    if (em) { st.emoji = em.dataset.emoji; el.querySelectorAll(".emoji").forEach((x) => x.classList.toggle("on", x === em)); pop(em); }
+    const prev = el.querySelector(".pick-preview");
+    if (prev && (sw || em)) { prev.textContent = st.emoji; prev.style.setProperty("--c", st.color); pop(prev); }
+  });
+}
+
+async function renderCategories(view, ctx) {
+  const cats = await db.categories.orderBy("order").toArray();
+  const counts = {};
+  await db.txns.each((t) => { counts[t.categoryId] = (counts[t.categoryId] || 0) + 1; });
+  const block = (kind, title) => `<div class="sec-head"><h2>${title}</h2></div><div class="card list-card">
+    ${cats.filter((c) => c.kind === kind).map((c, i) => `<button class="up-row rise" style="--i:${i}" data-act="edit" data-id="${c.id}">
+      <span class="row-ic" style="--c:${c.color}">${esc(c.emoji)}</span><span class="row-main"><b>${esc(c.name)}</b><small>${counts[c.id] || 0} transactions${c.budget ? " · " + money(c.budget, { whole: true }) + "/mo" : ""}</small></span>${icon("right", "dim")}</button>`).join("")}</div>`;
+  view.innerHTML = subHeader("Categories") + block("expense", "Spending") + block("income", "Income");
+  actions(view, {
+    back: () => history.back(),
+    new: (el) => editCategory(ctx, null, el),
+    edit: (el) => editCategory(ctx, cats.find((c) => c.id === +el.dataset.id), el),
+  });
+}
+
+function editCategory(ctx, c, from) {
+  const st = { name: c?.name || "", emoji: c?.emoji || "✨", color: c?.color || PALETTE[(Math.random() * PALETTE.length) | 0], kind: c?.kind || "expense" };
+  const s = sheet(`
+    <div class="pick-head"><span class="pick-preview row-ic lg" style="--c:${st.color}">${esc(st.emoji)}</span>
+      <input class="input grow no-jelly" name="name" placeholder="Name" value="${esc(st.name)}" maxlength="30"></div>
+    ${c ? "" : `<div class="seg seg-sm seg-k" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Spending</button><button data-k="income">Income</button></div>`}
+    ${swatches(st.color)}${emojiPicker(st.emoji)}
+    <div class="entry-actions">${c ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${c ? "Save" : "Add category"}</button></div>`,
+    { from, title: c ? "Edit category" : "New category", tall: true });
+  wirePickers(s.el, st);
+  s.el.querySelector(".seg-k")?.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { st.kind = b.dataset.k; e.currentTarget.dataset.on = st.kind; } });
+  s.el.querySelector("[data-save]").addEventListener("click", async () => {
+    st.name = s.el.querySelector("[name=name]").value.trim();
+    if (!st.name) { s.el.querySelector("[name=name]").focus(); return; }
+    if (c) await db.categories.update(c.id, { name: st.name, emoji: st.emoji, color: st.color });
+    else await db.categories.add({ ...st, budget: 0, order: (await db.categories.count()) + 1 });
+    buzz.ok(); await s.close(); await ctx.refresh({ refs: true });
+  });
+  s.el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
+    const n = await db.txns.where("categoryId").equals(c.id).count();
+    const ok = await confirmSheet({ title: `Delete ${c.name}?`, body: n ? `${n} transactions will become uncategorised.` : "Nothing uses it yet.", yes: "Delete", danger: true, from: e.currentTarget });
+    if (!ok) return;
+    await db.transaction("rw", db.categories, db.txns, db.rules, db.recurring, async () => {
+      await db.txns.where("categoryId").equals(c.id).modify({ categoryId: null });
+      await db.rules.filter((r) => r.categoryId === c.id).delete();
+      await db.recurring.filter((r) => r.categoryId === c.id).modify({ categoryId: null });
+      await db.categories.delete(c.id);
+    });
+    await s.close(); await ctx.refresh({ refs: true });
+  });
+}
+
+async function renderAccounts(view, ctx) {
+  const { balances } = await import("../db.js");
+  const { accounts, total } = await balances();
+  view.innerHTML = subHeader("Accounts") + `
+    <section class="card hero tilt rim rise" style="--i:0"><div class="hero-glow"></div><small class="eyebrow">Across everything</small><div class="hero-num">${money(total)}</div></section>
+    <div class="card list-card">${accounts.map((a, i) => `<button class="up-row rise" style="--i:${i + 1}" data-act="edit" data-id="${a.id}">
+      <span class="row-ic" style="--c:${a.color}">${esc(a.emoji)}</span><span class="row-main"><b>${esc(a.name)}</b><small>${a.archived ? "Hidden" : esc(a.type || "bank")}</small></span>
+      <span class="row-amt ${a.balance >= 0 ? "" : "neg"}">${money(a.balance)}</span></button>`).join("")}</div>
+    <p class="fine">The opening balance is what the account held before your first transaction in Tally.</p>`;
+  actions(view, {
+    back: () => history.back(),
+    new: (el) => editAccount(ctx, null, el),
+    edit: (el) => editAccount(ctx, accounts.find((a) => a.id === +el.dataset.id), el),
+  });
+}
+
+function editAccount(ctx, a, from) {
+  const st = { name: a?.name || "", emoji: a?.emoji || "🏦", color: a?.color || "#22c55e", type: a?.type || "bank" };
+  const s = sheet(`
+    <div class="pick-head"><span class="pick-preview row-ic lg" style="--c:${st.color}">${esc(st.emoji)}</span>
+      <input class="input grow no-jelly" name="name" placeholder="Account name" value="${esc(st.name)}" maxlength="30"></div>
+    <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="opening" inputmode="decimal" placeholder="Opening balance" value="${a ? ((a.opening || 0) / 100).toFixed(2) : ""}"></label>
+    <div class="chips-scroll types">${["bank", "savings", "credit", "cash", "investment"].map((t) => `<button type="button" class="chip ${t === st.type ? "on" : ""}" data-type="${t}">${t}</button>`).join("")}</div>
+    ${swatches(st.color)}${emojiPicker(st.emoji)}
+    <div class="entry-actions">${a ? `<button class="btn btn-quiet" data-hide>${a.archived ? "Show" : "Hide"}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${a ? "Save" : "Add account"}</button></div>`,
+    { from, title: a ? "Edit account" : "New account", tall: true });
+  wirePickers(s.el, st);
+  s.el.querySelector(".types").addEventListener("click", (e) => { const b = e.target.closest("[data-type]"); if (b) { st.type = b.dataset.type; s.el.querySelectorAll("[data-type]").forEach((x) => x.classList.toggle("on", x === b)); } });
+  s.el.querySelector("[data-save]").addEventListener("click", async () => {
+    st.name = s.el.querySelector("[name=name]").value.trim();
+    if (!st.name) { s.el.querySelector("[name=name]").focus(); return; }
+    const opening = Math.round(parseFloat(s.el.querySelector("[name=opening]").value.replace(/[^\d.\-]/g, "") || "0") * 100) || 0;
+    if (a) await db.accounts.update(a.id, { ...st, opening });
+    else await db.accounts.add({ ...st, opening, archived: 0, createdAt: Date.now() });
+    buzz.ok(); await s.close(); await ctx.refresh({ refs: true });
+  });
+  s.el.querySelector("[data-hide]")?.addEventListener("click", async () => {
+    await db.accounts.update(a.id, { archived: a.archived ? 0 : 1 }); await s.close(); await ctx.refresh({ refs: true });
+  });
+}
+
+async function renderRecurring(view, ctx) {
+  const list = await db.recurring.orderBy("next").toArray();
+  const { refs } = ctx;
+  const monthly = list.filter((r) => r.active).reduce((s, r) => s + r.amount * ({ week: 52 / 12, fortnight: 26 / 12, month: 1, year: 1 / 12 }[r.every] || 1), 0);
+  view.innerHTML = subHeader("Repeating") + `
+    <section class="card hero tilt rim rise" style="--i:0"><div class="hero-glow"></div><small class="eyebrow">Each month, on average</small>
+      <div class="hero-num ${monthly < 0 ? "" : "pos"}">${money(Math.round(monthly), { sign: true })}</div>
+      <div class="hero-sub"><span>Added for you automatically when they come due</span></div></section>
+    <div class="card list-card">${list.length ? list.map((r, i) => { const c = refs.cat[r.categoryId]; return `<button class="up-row rise ${r.active ? "" : "off"}" style="--i:${i + 1}" data-act="edit" data-id="${r.id}">
+      <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
+      <span class="row-main"><b>${esc(r.payee)}</b><small>Every ${esc(r.every)} · next ${esc(shortDate(r.next))}${r.active ? "" : " · paused"}</small></span>
+      <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${money(r.amount, { sign: true })}</span></button>`; }).join("") : `<p class="empty-line">Rent, subscriptions, pay day: add them once and Tally fills them in.</p>`}</div>`;
+  actions(view, {
+    back: () => history.back(),
+    new: (el) => editRecurring(ctx, null, el),
+    edit: (el) => editRecurring(ctx, list.find((r) => r.id === +el.dataset.id), el),
+  });
+}
+
+function editRecurring(ctx, r, from) {
+  const { refs } = ctx;
+  const st = { payee: r?.payee || "", kind: r && r.amount > 0 ? "income" : "expense", amount: r ? Math.abs(r.amount) / 100 : "", categoryId: r?.categoryId || null,
+    accountId: r?.accountId || refs.accounts[0]?.id, every: r?.every || "month", next: r?.next || today(), active: r ? r.active : 1 };
+  const catChips = () => refs.categories.filter((c) => c.kind === st.kind).map((c) => `<button type="button" class="chip ${c.id === st.categoryId ? "on" : ""}" data-cat="${c.id}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("");
+  const s = sheet(`
+    <div class="seg seg-sm seg-k" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Bill</button><button data-k="income">Income</button></div>
+    <label class="field">${icon("tag")}<input class="no-jelly" name="payee" placeholder="Name, e.g. Netflix" value="${esc(st.payee)}" maxlength="60"></label>
+    <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="amount" inputmode="decimal" placeholder="Amount" value="${st.amount}"></label>
+    <div class="chips-scroll every">${["week", "fortnight", "month", "year"].map((e) => `<button type="button" class="chip ${e === st.every ? "on" : ""}" data-every="${e}">Every ${e}</button>`).join("")}</div>
+    <label class="field">${icon("cal")}<span class="grow">Next one</span><input class="no-jelly" type="date" name="next" value="${st.next}"></label>
+    <div class="chips-scroll rcats">${catChips()}</div>
+    <div class="entry-actions">${r ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button><button class="btn btn-quiet" data-pause>${r.active ? "Pause" : "Resume"}</button>` : ""}
+      <button class="btn btn-primary btn-big grow" data-save>${r ? "Save" : "Add"}</button></div>`,
+    { from, title: r ? "Edit repeating" : "New repeating", tall: true });
+  const el = s.el;
+  el.addEventListener("click", async (e) => {
+    const k = e.target.closest("[data-k]"), ev = e.target.closest("[data-every]"), c = e.target.closest("[data-cat]");
+    if (k) { st.kind = k.dataset.k; el.querySelector(".seg-k").dataset.on = st.kind; st.categoryId = null; el.querySelector(".rcats").innerHTML = catChips(); }
+    if (ev) { st.every = ev.dataset.every; el.querySelectorAll("[data-every]").forEach((x) => x.classList.toggle("on", x === ev)); }
+    if (c) { st.categoryId = +c.dataset.cat; el.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === c)); }
+    if (e.target.closest("[data-save]")) {
+      const payee = el.querySelector("[name=payee]").value.trim();
+      const amt = Math.round(parseFloat(el.querySelector("[name=amount]").value.replace(/[^\d.]/g, "")) * 100);
+      const next = el.querySelector("[name=next]").value || today();
+      if (!payee || !amt) { toast("Give it a name and an amount"); return; }
+      const row = { payee, amount: st.kind === "income" ? amt : -amt, categoryId: st.categoryId, accountId: st.accountId, every: st.every, next, active: st.active };
+      if (r) await db.recurring.update(r.id, row); else await db.recurring.add(row);
+      const { postDueRecurring } = await import("../db.js");
+      const n = await postDueRecurring();
+      buzz.ok(); await s.close(); await ctx.refresh();
+      if (n) toast(`Added ${n} that ${n === 1 ? "was" : "were"} already due`);
+    }
+    if (e.target.closest("[data-pause]")) { await db.recurring.update(r.id, { active: r.active ? 0 : 1 }); await s.close(); ctx.refresh(); }
+    if (e.target.closest("[data-del]")) {
+      const ok = await confirmSheet({ title: `Stop ${r.payee}?`, body: "Past transactions stay. Nothing new will be added.", yes: "Delete", danger: true, from: e.target.closest("button") });
+      if (ok) { await db.recurring.delete(r.id); await s.close(); ctx.refresh(); }
+    }
+  });
+}

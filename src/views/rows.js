@@ -1,0 +1,76 @@
+// One transaction row, used on Home and Activity. Swipe left to delete (with undo), tap to edit.
+import { esc, money, dayLabel } from "../fmt.js";
+import { icon } from "../ui.js";
+import { buzz } from "../fx.js";
+
+export function txnRow(t, refs, i = 0) {
+  const c = refs.cat[t.categoryId];
+  const a = refs.acct[t.accountId];
+  const color = c?.color || "#64748b";
+  const title = t.payee || c?.name || "Untitled";
+  const sub = [c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
+  return `<div class="row-wrap" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
+    <div class="row-del" aria-hidden="true">${icon("trash")}</div>
+    <button class="row" data-act="edit" data-id="${t.id}">
+      <span class="row-ic" style="--c:${color}">${esc(c?.emoji || "•")}</span>
+      <span class="row-main"><b>${esc(title)}</b><small>${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
+      <span class="row-amt ${t.amount > 0 ? "pos" : ""}">${money(t.amount, { sign: true })}</span>
+    </button>
+  </div>`;
+}
+
+export function groupedRows(list, refs) {
+  const byDay = new Map();
+  for (const t of list) { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
+  let i = 0;
+  return [...byDay.entries()].map(([day, items]) => {
+    const net = items.reduce((s, t) => s + t.amount, 0);
+    return `<section class="day"><h3 class="day-head"><span>${esc(dayLabel(day))}</span><span class="${net > 0 ? "pos" : ""}">${money(net, { sign: true })}</span></h3>
+      ${items.map((t) => txnRow(t, refs, i++)).join("")}</section>`;
+  }).join("");
+}
+
+/** Swipe-to-delete on .row-wrap children of host. onDelete(id, wrapEl) is called once the row has flown away. */
+export function swipeRows(host, onDelete) {
+  let el = null, x0 = 0, y0 = 0, dx = 0, locked = null, armed = false;
+  host.addEventListener("pointerdown", (e) => {
+    const w = e.target.closest(".row-wrap");
+    if (!w || e.button) return;
+    el = w; x0 = e.clientX; y0 = e.clientY; dx = 0; locked = null; armed = false;
+  });
+  host.addEventListener("pointermove", (e) => {
+    if (!el) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!locked) {
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3) { locked = "x"; el.classList.add("swiping"); el.setPointerCapture?.(e.pointerId); }
+      else if (Math.abs(my) > 10) { locked = "y"; el = null; return; }
+      else return;
+    }
+    dx = Math.min(0, mx);
+    const w = el.offsetWidth;
+    const pull = dx < -w * 0.6 ? -w * 0.6 - Math.pow(-dx - w * 0.6, 0.7) : dx;
+    el.style.setProperty("--dx", pull + "px");
+    const nowArmed = -dx > Math.min(140, w * 0.38);
+    if (nowArmed !== armed) { armed = nowArmed; el.classList.toggle("armed", armed); buzz.soft(); }
+  });
+  const end = () => {
+    if (!el) return;
+    const w = el;
+    el = null;
+    w.classList.remove("swiping");
+    if (locked === "x") {
+      // swallow the click that follows a swipe
+      const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      w.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => w.removeEventListener("click", swallow, { capture: true }), 350);
+    }
+    if (armed) {
+      buzz.thud();
+      w.style.setProperty("--dx", -w.offsetWidth * 1.1 + "px");
+      w.classList.add("gone");
+      setTimeout(() => onDelete(+w.dataset.id, w), 260);
+    } else w.style.setProperty("--dx", "0px");
+  };
+  host.addEventListener("pointerup", end);
+  host.addEventListener("pointercancel", end);
+}

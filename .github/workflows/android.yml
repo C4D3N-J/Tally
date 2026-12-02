@@ -1,0 +1,92 @@
+name: Build APK
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the web app and copy it into Android
+        run: |
+          npm run build
+          npx cap sync android
+
+      # The signing key lives in GitHub secrets, never in the repo. See README, "Signing".
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TALLY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tally.keystore"
+            echo "TALLY_KEYSTORE_PATH=$RUNNER_TEMP/tally.keystore" >> "$GITHUB_ENV"
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Test signature::No TALLY_KEYSTORE_BASE64 secret, so this APK has a throwaway test signature. A later build won't install over it without uninstalling (which erases the app's data). Add the signing secrets before you start using Tally for real."
+            echo "SIGNED=test" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          TALLY_STORE_PASSWORD: ${{ secrets.TALLY_STORE_PASSWORD }}
+          TALLY_KEY_PASSWORD: ${{ secrets.TALLY_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk "../out/Tally-$VERSION_NAME.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tally-${{ env.VERSION_NAME }}
+          path: out/*.apk
+          retention-days: 30
+
+      # A release gives a plain download link you can open on the phone.
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: Tally ${{ env.VERSION_NAME }}${{ env.SIGNED == 'test' && ' (test signature)' || '' }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref != 'refs/heads/main' || env.SIGNED == 'test' }}
+          files: out/*.apk
+          body: |
+            Built from `${{ github.ref_name }}` at ${{ github.sha }}.
+            Signature: **${{ env.SIGNED }}**.
+
+            Install: open this page on your phone, tap the `.apk` below, then allow your browser to install apps if Android asks.
