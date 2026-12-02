@@ -3,6 +3,7 @@ import { db, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, l
 import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol } from "../fmt.js";
 import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
 import { buzz, sparksAt, confetti, pop } from "../fx.js";
+import { swatches, emojiPicker, wirePickers, editCategory } from "./category.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -140,23 +141,6 @@ function subHeader(title) {
     <div class="top-titles center"><h1 class="title-glow">${esc(title)}</h1></div><button class="icon-btn" data-act="new" aria-label="Add">${icon("plus")}</button></header>`;
 }
 
-function swatches(current) {
-  return `<div class="swatches">${PALETTE.map((c) => `<button type="button" class="swatch ${c === current ? "on" : ""}" data-color="${c}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div>`;
-}
-const EMOJI = ["🛒", "🍜", "☕", "🍺", "🚗", "⛽", "🚆", "✈️", "💡", "📱", "🏠", "🛋️", "📺", "🎮", "🛍️", "👕", "💊", "🏋️", "🎉", "🎁", "🐶", "👶", "📚", "🎓", "💼", "💰", "🚀", "↩️", "🏦", "💳", "💵", "🪙", "✨", "🧾", "🔧", "🌱"];
-function emojiPicker(current) {
-  return `<div class="emoji-grid">${EMOJI.map((e) => `<button type="button" class="emoji ${e === current ? "on" : ""}" data-emoji="${e}">${e}</button>`).join("")}</div>`;
-}
-function wirePickers(el, st) {
-  el.addEventListener("click", (e) => {
-    const sw = e.target.closest("[data-color]"), em = e.target.closest("[data-emoji]");
-    if (sw) { st.color = sw.dataset.color; el.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === sw)); pop(sw); }
-    if (em) { st.emoji = em.dataset.emoji; el.querySelectorAll(".emoji").forEach((x) => x.classList.toggle("on", x === em)); pop(em); }
-    const prev = el.querySelector(".pick-preview");
-    if (prev && (sw || em)) { prev.textContent = st.emoji; prev.style.setProperty("--c", st.color); pop(prev); }
-  });
-}
-
 async function renderCategories(view, ctx) {
   const cats = await db.categories.orderBy("order").toArray();
   const counts = {};
@@ -164,43 +148,11 @@ async function renderCategories(view, ctx) {
   const block = (kind, title) => `<div class="sec-head"><h2>${title}</h2></div><div class="card list-card">
     ${cats.filter((c) => c.kind === kind).map((c, i) => `<button class="up-row rise" style="--i:${i}" data-act="edit" data-id="${c.id}">
       <span class="row-ic" style="--c:${c.color}">${esc(c.emoji)}</span><span class="row-main"><b>${esc(c.name)}</b><small>${counts[c.id] || 0} transactions${c.budget ? " · " + money(c.budget, { whole: true }) + "/mo" : ""}</small></span>${icon("right", "dim")}</button>`).join("")}</div>`;
-  view.innerHTML = subHeader("Categories") + block("expense", "Spending") + block("income", "Income");
+  view.innerHTML = subHeader("Categories") + block("expense", "Expense") + block("income", "Income");
   actions(view, {
     back: () => history.back(),
     new: (el) => editCategory(ctx, null, el),
     edit: (el) => editCategory(ctx, cats.find((c) => c.id === +el.dataset.id), el),
-  });
-}
-
-function editCategory(ctx, c, from) {
-  const st = { name: c?.name || "", emoji: c?.emoji || "✨", color: c?.color || PALETTE[(Math.random() * PALETTE.length) | 0], kind: c?.kind || "expense" };
-  const s = sheet(`
-    <div class="pick-head"><span class="pick-preview row-ic lg" style="--c:${st.color}">${esc(st.emoji)}</span>
-      <input class="input grow no-jelly" name="name" placeholder="Name" value="${esc(st.name)}" maxlength="30"></div>
-    ${c ? "" : `<div class="seg seg-sm seg-k" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Spending</button><button data-k="income">Income</button></div>`}
-    ${swatches(st.color)}${emojiPicker(st.emoji)}
-    <div class="entry-actions">${c ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${c ? "Save" : "Add category"}</button></div>`,
-    { from, title: c ? "Edit category" : "New category", tall: true });
-  wirePickers(s.el, st);
-  s.el.querySelector(".seg-k")?.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { st.kind = b.dataset.k; e.currentTarget.dataset.on = st.kind; } });
-  s.el.querySelector("[data-save]").addEventListener("click", async () => {
-    st.name = s.el.querySelector("[name=name]").value.trim();
-    if (!st.name) { s.el.querySelector("[name=name]").focus(); return; }
-    if (c) await db.categories.update(c.id, { name: st.name, emoji: st.emoji, color: st.color });
-    else await db.categories.add({ ...st, budget: 0, order: (await db.categories.count()) + 1 });
-    buzz.ok(); await s.close(); await ctx.refresh({ refs: true });
-  });
-  s.el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
-    const n = await db.txns.where("categoryId").equals(c.id).count();
-    const ok = await confirmSheet({ title: `Delete ${c.name}?`, body: n ? `${n} transactions will become uncategorised.` : "Nothing uses it yet.", yes: "Delete", danger: true, from: e.currentTarget });
-    if (!ok) return;
-    await db.transaction("rw", db.categories, db.txns, db.rules, db.recurring, async () => {
-      await db.txns.where("categoryId").equals(c.id).modify({ categoryId: null });
-      await db.rules.filter((r) => r.categoryId === c.id).delete();
-      await db.recurring.filter((r) => r.categoryId === c.id).modify({ categoryId: null });
-      await db.categories.delete(c.id);
-    });
-    await s.close(); await ctx.refresh({ refs: true });
   });
 }
 

@@ -15,7 +15,7 @@ export async function render(view, ctx) {
     <button class="icon-btn" data-act="import" aria-label="Import CSV">${icon("upload")}</button></header>
   <div class="search rise" style="--i:0">${icon("search")}<input class="no-jelly" type="search" placeholder="Search everything" value="${esc(query)}" aria-label="Search"></div>
   <div class="chips-scroll filters rise" style="--i:1">
-    ${[["all", "All"], ["out", "Spending"], ["in", "Income"], ...refs.categories.map((c) => ["c" + c.id, c.emoji + " " + c.name])]
+    ${[["all", "All"], ["out", "Expense"], ["in", "Income"], ...refs.categories.map((c) => ["c" + c.id, c.emoji + " " + c.name])]
       .map(([k, l]) => `<button class="chip ${filter === k ? "on" : ""}" data-act="filter" data-f="${k}">${esc(l)}</button>`).join("")}
   </div>
   <div class="month-switch ${query ? "dim" : ""}">

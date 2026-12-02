@@ -77,7 +77,7 @@ export async function render(view, ctx) {
       <label>Money in<select class="select" data-map="credit">${opt(map.credit)}</select></label>`}
       <label>Into account<select class="select" data-acct>${refs.accounts.filter((a) => !a.archived).map((a) => `<option value="${a.id}" ${a.id === state.accountId ? "selected" : ""}>${esc(a.emoji)} ${esc(a.name)}</option>`).join("")}</select></label>
     </div>
-    <label class="set-row tight"><span class="stack"><b>Spending shows as positive</b><small class="text-ink-3">Flip the signs if your money-out came in as income</small></span>
+    <label class="set-row tight"><span class="stack"><b>Expenses show as positive</b><small class="text-ink-3">Flip the signs if your money-out came in as income</small></span>
       <span class="switch"><input type="checkbox" data-invert ${state.invert ? "checked" : ""}><i></i></span></label>
     <p class="fine">Dates read as ${order === "mdy" ? "month/day/year" : "day/month/year"}${map.hasHeader ? "" : " · no header row found"}.</p>
   </section>

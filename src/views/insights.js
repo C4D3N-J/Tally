@@ -63,11 +63,11 @@ export async function render(view, ctx) {
     <div class="donut-wrap">${donutData.length ? donut(donutData) : donut([{ value: 1, color: "var(--track)" }])}
       <div class="donut-center"><small>Spent</small><b>${money(sum.spent, { whole: true })}</b><small class="donut-pick"></small></div></div>
     <ul class="legend">${donutData.map((d, i) => `<li data-act="slice" data-i="${i}" style="--c:${d.color}; --i:${i}">
-      <i></i><span>${esc(d.label)}</span><b>${money(d.value, { whole: true })}</b><small>${Math.round((d.value / Math.max(1, sum.spent)) * 100)}%</small></li>`).join("") || `<li class="text-ink-3">No spending this month.</li>`}</ul>
+      <i></i><span>${esc(d.label)}</span><b>${money(d.value, { whole: true })}</b><small>${Math.round((d.value / Math.max(1, sum.spent)) * 100)}%</small></li>`).join("") || `<li class="text-ink-3">No expenses this month.</li>`}</ul>
   </section>
 
   <section class="card rise" style="--i:3">
-    <div class="sec-head in-card"><h2>Pace</h2><small>${budget ? "vs. an even spread of your budget" : "spending through the month"}</small></div>
+    <div class="sec-head in-card"><h2>Pace</h2><small>${budget ? "vs. an even spread of your budget" : "expenses through the month"}</small></div>
     ${paceLine(sum.daily, budget, { upTo })}
     <div class="axis"><span>1</span><span>${Math.round(sum.days / 2)}</span><span>${sum.days}</span></div>
   </section>

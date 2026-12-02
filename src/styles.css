@@ -619,6 +619,21 @@ button:disabled { opacity: .4; cursor: default; }
 .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-bottom: 14px; }
 .emoji { aspect-ratio: 1; border-radius: 14px; font-size: 22px; display: grid; place-items: center; background: var(--au-glass-2); border: 1px solid transparent; }
 .emoji.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* the searchable icon library */
+.emoji-pick { margin-bottom: 14px; }
+.emoji-search { margin-bottom: 8px; }
+.emoji-search input::-webkit-search-cancel-button { filter: invert(.6); }
+.emoji-scroll { max-height: min(46vh, 380px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; margin: 0 -4px; padding: 0 4px 6px;
+  border-radius: 16px; scrollbar-width: none; }
+.emoji-scroll::-webkit-scrollbar { display: none; }
+.emoji-scroll .emoji-grid { margin-bottom: 4px; }
+.emoji-sec { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 2px 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-3); background: linear-gradient(var(--panel) 70%, transparent); }
+.emoji-none { color: var(--ink-3); font-size: 14px; text-align: center; padding: 22px 10px; margin: 0; }
+/* the Other tile in the add sheet: opens the new-category window */
+.cat-pick.cat-other:not(.on) { border-style: dashed; border-color: color-mix(in srgb, var(--ink-3) 60%, transparent); }
+.cat-pick.cat-other:not(.on) span { display: grid; place-items: center; height: 29px; color: var(--ink-2, var(--ink)); }
+.cat-pick.cat-other .ic { width: 22px; height: 22px; }
 .pick-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .types { margin: 0 -18px 0; padding-inline: 18px; }
 

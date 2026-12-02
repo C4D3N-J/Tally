@@ -1,10 +1,11 @@
-// The add / edit sheet: a big amount on its own keypad, a liquid Spending/Income switch, category chips that light
+// The add / edit sheet: a big amount on its own keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
 import { db, saveTxn, learnRule } from "../db.js";
 import { esc, money, today, dayLabel, currencySymbol } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
+import { editCategory } from "./category.js";
 
 export async function openEntry(ctx, { txn = null, from = null, kind = "expense" } = {}) {
   const { refs } = ctx;
@@ -23,12 +24,15 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   };
 
   const cents = () => +(st.digits || 0);
-  const catsFor = (k) => refs.categories.filter((c) => c.kind === k);
+  // ctx.refs, not refs: it's reloaded when a category is added from the "Other" tile
+  const catsFor = (k) => ctx.refs.categories.filter((c) => c.kind === k);
+  // The category called "Other" isn't shown as a chip: the Other tile stands for it, and opens the new-category window
+  const isOther = (c) => c.name.trim().toLowerCase() === "other";
 
   const body = `
     <div class="seg seg-kind" role="tablist">
       <i class="seg-blob"></i>
-      <button role="tab" data-kind="expense">Spending</button>
+      <button role="tab" data-kind="expense">Expense</button>
       <button role="tab" data-kind="income">Income</button>
     </div>
     <div class="amount" aria-live="polite"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
@@ -65,9 +69,13 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     el.querySelector(".amount").dataset.kind = st.kind;
     const cats = catsFor(st.kind);
     if (!cats.some((c) => c.id === st.categoryId)) st.categoryId = null;
-    el.querySelector(".cats").innerHTML = cats.map((c, i) => `
+    const other = cats.find(isOther), shown = cats.filter((c) => c !== other);
+    const otherOn = !!other && other.id === st.categoryId;
+    el.querySelector(".cats").innerHTML = shown.map((c, i) => `
       <button class="cat-pick ${c.id === st.categoryId ? "on" : ""}" role="radio" aria-checked="${c.id === st.categoryId}" data-cat="${c.id}" style="--c:${c.color};--i:${i}">
-        <span>${esc(c.emoji)}</span><small>${esc(c.name)}</small></button>`).join("");
+        <span>${esc(c.emoji)}</span><small>${esc(c.name)}</small></button>`).join("") + `
+      <button class="cat-pick cat-other ${otherOn ? "on" : ""}" role="radio" aria-checked="${otherOn}" data-other style="--c:${other?.color || "#64748b"};--i:${shown.length}">
+        <span>${otherOn ? esc(other.emoji) : icon("plus")}</span><small>Other</small></button>`;
   }
   function paintAcct() { el.querySelectorAll("[data-acct]").forEach((b) => b.classList.toggle("on", +b.dataset.acct === st.accountId)); }
   function paintDate() { el.querySelector(".date-label").textContent = dayLabel(st.date); }
@@ -87,7 +95,18 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     else if ((st.digits + k).replace(/^0+/, "").length <= 9) st.digits = (st.digits + k).replace(/^0+/, "");
     paintAmount(k !== "del");
   });
-  el.querySelector(".cats").addEventListener("click", (e) => {
+  el.querySelector(".cats").addEventListener("click", async (e) => {
+    const ob = e.target.closest("[data-other]");
+    if (ob) {
+      const other = catsFor(st.kind).find(isOther);
+      const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null });
+      if (id == null) return;
+      st.categoryId = id; st.picked = true; paintKind();
+      const nb = el.querySelector(`[data-cat="${id}"]`) || el.querySelector("[data-other]");
+      nb.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      sparksAt(nb, nb.style.getPropertyValue("--c"), 12); pop(nb);
+      return;
+    }
     const b = e.target.closest("[data-cat]");
     if (!b) return;
     st.categoryId = +b.dataset.cat; st.picked = true;
@@ -103,10 +122,10 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     st.payee = payeeIn.value;
     if (st.picked) return;
     // Guess the category from what you've called this before
-    const guess = categorise(st.payee, st.kind === "income" ? 1 : -1, rules, refs.categories);
+    const guess = categorise(st.payee, st.kind === "income" ? 1 : -1, rules, ctx.refs.categories);
     if (guess && guess !== st.categoryId) {
       st.categoryId = guess; paintKind();
-      const b = el.querySelector(`[data-cat="${guess}"]`);
+      const b = el.querySelector(`[data-cat="${guess}"]`) || el.querySelector("[data-other]");
       b && b.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
     }
   });
