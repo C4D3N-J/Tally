@@ -670,8 +670,10 @@ button:disabled { opacity: .4; cursor: default; }
 .im-bar, .im-slash { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 .im-bar { stroke: url(#imk); stroke-width: 9; filter: drop-shadow(0 0 7px var(--accent)); transform-box: fill-box; }
 .im-slash { stroke: #fff; stroke-width: 7; filter: drop-shadow(0 0 10px var(--au-c3)) drop-shadow(0 0 3px #fff); }
-.intro-logo { position: absolute; width: 108px; height: 108px; left: calc(50% - 54px); top: -54px; opacity: 0; filter: drop-shadow(0 18px 40px color-mix(in srgb, var(--accent) 60%, transparent)); }
-.il-t { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.intro-logo { position: absolute; width: 116px; height: 116px; left: calc(50% - 58px); top: -58px; opacity: 0; overflow: visible; }
+.il-t path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.il-t-glow path { stroke: #5eead4; stroke-width: 4.5; opacity: .28; }
+.il-t-line path { stroke: #a7f3d0; stroke-width: 1.7; }
 .intro-word { position: absolute; left: 0; right: 0; top: 74px; text-align: center; font-size: 36px; font-weight: 780; letter-spacing: -.02em; color: var(--ink); }
 .intro-word span { display: inline-block; opacity: 0; }
 .intro-tag { position: absolute; left: 0; right: 0; top: 124px; text-align: center; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .16em; color: var(--ink-3); opacity: 0; }

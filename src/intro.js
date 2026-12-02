@@ -22,13 +22,37 @@ const MARKS = `
   <path class="im-slash" d="M22 92 L138 26" pathLength="1"/>
 </svg>`;
 
+// The logo matches the app icon: a dark glass tile with aurora ribbons, and the neon line T (with its tally slash)
+// drawn in light. No SVG filters: the softness comes from stacked strokes, so it stays cheap while it spins in.
+const T_PATHS = `
+  <path d="M15.7 23.5V16H47.3L42.4 23.5H36.2V46.5H27.6V23.5Z"/>
+  <path d="M48.3 16V23.5H43.4Z"/>
+  <path d="M19.8 20.4H35.8M31.9 20.4V45.3"/>
+  <path d="M25.3 39.8L38.6 30.1"/>`;
 const LOGO = `
 <svg class="intro-logo" viewBox="0 0 64 64" aria-hidden="true">
-  <defs><linearGradient id="ilg" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" style="stop-color:var(--accent)"/><stop offset=".55" style="stop-color:var(--au-c2)"/><stop offset="1" style="stop-color:var(--au-c3)"/></linearGradient></defs>
-  <rect x="4" y="4" width="56" height="56" rx="18" fill="url(#ilg)"/>
-  <rect x="4" y="4" width="56" height="28" rx="18" fill="#fff" opacity=".12"/>
-  <path class="il-t" d="M20 22h24M32 22v22" pathLength="1"/>
+  <defs>
+    <linearGradient id="ilbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14204a"/><stop offset="1" stop-color="#160f33"/></linearGradient>
+    <linearGradient id="ilr1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0"/><stop offset=".3" stop-color="#8b5cf6"/><stop offset=".6" stop-color="#34d399"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ilr2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399" stop-opacity="0"/><stop offset=".45" stop-color="#5eead4"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></linearGradient>
+    <radialGradient id="ilglow"><stop offset="0" stop-color="#5eead4" stop-opacity=".35"/><stop offset="1" stop-color="#5eead4" stop-opacity="0"/></radialGradient>
+    <clipPath id="iltile"><rect x="4" y="4" width="56" height="56" rx="16"/></clipPath>
+  </defs>
+  <circle cx="32" cy="32" r="34" fill="url(#ilglow)"/>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#ilbg)"/>
+  <g clip-path="url(#iltile)" fill="none" stroke-linecap="round">
+    <g class="il-ribbons">
+      <path d="M-6 44C14 40 24 30 36 30S56 20 72 10" stroke="url(#ilr1)" stroke-width="14" opacity=".18"/>
+      <path d="M-6 44C14 40 24 30 36 30S56 20 72 10" stroke="url(#ilr1)" stroke-width="6" opacity=".45"/>
+      <path d="M10 70C20 52 34 46 44 36S58 18 70 4" stroke="url(#ilr2)" stroke-width="10" opacity=".2"/>
+      <path d="M10 70C20 52 34 46 44 36S58 18 70 4" stroke="url(#ilr2)" stroke-width="3.5" opacity=".5"/>
+    </g>
+    <circle cx="14" cy="13" r=".5" fill="#fff" opacity=".6"/><circle cx="50" cy="50" r=".5" fill="#fff" opacity=".5"/><circle cx="53" cy="27" r=".4" fill="#fff" opacity=".5"/>
+  </g>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="15.5" fill="none" stroke="#fff" stroke-opacity=".28"/>
+  <rect x="4.5" y="4.5" width="55" height="27" rx="15.5" fill="#fff" opacity=".05"/>
+  <g class="il-t il-t-glow">${T_PATHS}</g>
+  <g class="il-t il-t-line">${T_PATHS}</g>
 </svg>`;
 
 export function playIntro({ mode = "full", beforeReveal = async () => {} } = {}) {
@@ -73,7 +97,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
     host.querySelector(".intro-marks").style.display = "none";
     const logo = host.querySelector(".intro-logo");
     logo.style.opacity = 1;
-    host.querySelector(".il-t").style.strokeDashoffset = 0;
+    host.querySelectorAll(".il-t path").forEach((p) => (p.style.strokeDashoffset = 0));
     beforeReveal().then(() => {
       host.style.transition = "opacity .25s";
       host.style.opacity = 0;
@@ -195,7 +219,13 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
     { transform: "scale(.95) rotate(-1deg)", offset: .78 },
     { transform: "scale(1) rotate(0)", opacity: 1 },
   ], { delay: T.logo, duration: full ? 640 : 420, easing: "cubic-bezier(.2,.9,.3,1)" });
-  anim(".il-t", [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { delay: T.logo + (full ? 180 : 80), duration: full ? 380 : 220, easing: "cubic-bezier(.6,0,.2,1)" });
+  host.querySelectorAll(".il-t path").forEach((pth, i) => {
+    pth.setAttribute("pathLength", "1");
+    pth.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+      { delay: T.logo + (full ? 160 : 70) + (i % 4) * (full ? 90 : 40), duration: full ? 420 : 240, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" });
+  });
+  anim(".il-ribbons", [{ transform: "translate(-14px, 10px)", opacity: 0 }, { transform: "none", opacity: 1 }],
+    { delay: T.logo + 60, duration: full ? 900 : 400, easing: "cubic-bezier(.2,.8,.2,1)" });
   host.querySelectorAll(".intro-word span").forEach((s, i) => {
     s.animate([
       { transform: "translateY(-26px) scale(.6)", opacity: 0 },
