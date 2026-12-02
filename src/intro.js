@@ -3,7 +3,7 @@
 //   2. four tally marks strike down, one tick each;
 //   3. the fifth slashes across: flash, shockwave, a burst of sparks, a thud;
 //   4. the marks collapse into the Tally mark, the T draws, the name drops in;
-//   5. an iris opens from the logo and the app is underneath.
+//   5. a ring of light races out from the logo and the intro dissolves onto the app.
 // "full" plays on first launch and after an update; "quick" is the same story in about a second; "still" (motion off)
 // just fades. Tap anywhere to skip. Transform/opacity for the DOM parts; the sparks are one canvas.
 import { buzz } from "./fx.js";
@@ -85,7 +85,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
   // ---- 1. sparks ---------------------------------------------------------------------------------------------------
   const cv = host.querySelector(".intro-sparks");
   const ctx = cv.getContext("2d");
-  const dpr = Math.min(3, devicePixelRatio || 1);
+  const dpr = Math.min(2, devicePixelRatio || 1);
   const W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -207,7 +207,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
   if (full) anim(".intro-tag", [{ opacity: 0, transform: "translateY(8px)", letterSpacing: ".5em" }, { opacity: 1, transform: "none", letterSpacing: ".16em" }],
     { delay: T.tag, duration: 600, easing: "cubic-bezier(.2,.8,.2,1)" });
 
-  // ---- 5. the iris ---------------------------------------------------------------------------------------------------
+  // ---- 5. the reveal ---------------------------------------------------------------------------------------------------
   async function reveal() {
     if (revealing) return;
     revealing = true;
@@ -217,12 +217,14 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
     host.style.setProperty("--ix", cx + "px");
     host.style.setProperty("--iy", cy + "px");
     host.classList.add("revealing");
-    const dur = full ? 780 : 560;
+    const dur = full ? 700 : 520;
     const ease = "cubic-bezier(.7,0,.2,1)";
-    host.animate([{ "--iris": "0px" }, { "--iris": R + "px" }], { duration: dur, easing: ease, fill: "forwards" });
-    anim(".intro-ring", [{ transform: "translate(-50%,-50%) scale(0)", opacity: 1 }, { transform: `translate(-50%,-50%) scale(${(R * 2) / 100})`, opacity: .2 }],
+    // the reveal: a ring of light races out from the logo while the intro dissolves (opacity and transform only;
+    // the old full-screen cut-out mask had to be recomputed every frame and flickered on the phone)
+    anim(".intro-ring", [{ transform: "translate(-50%,-50%) scale(0)", opacity: 1 }, { transform: `translate(-50%,-50%) scale(${(R * 2) / 100})`, opacity: 0 }],
       { duration: dur, easing: ease });
-    anim(".intro-stage", [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.5)", opacity: 0 }], { duration: dur * 0.6, easing: "cubic-bezier(.5,0,.8,.4)" });
+    anim(".intro-stage", [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.6)", opacity: 0 }], { duration: dur * 0.6, easing: "cubic-bezier(.5,0,.8,.4)" });
+    host.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: dur, easing: "ease-in", fill: "forwards" });
     setTimeout(() => {
       finished = true;
       cancelAnimationFrame(raf);

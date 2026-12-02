@@ -79,10 +79,13 @@ document.addEventListener("pointerup", () => { if (cand && !cand.fired) firePres
 document.addEventListener("pointercancel", dropPress, { capture: true, passive: true });
 window.addEventListener("scroll", dropPress, { passive: true, capture: true });
 
-// ---- 3. tilt: the gyroscope leans the cards and drifts the sky; a finger on a card leans it too --------------------
-// Root carries --tx/--ty in -1..1. The neutral pose follows how you are holding the phone, slowly, so it never
-// feels "stuck" at an angle.
-let base = null, tx = 0, ty = 0, gx = 0, gy = 0, rafT = 0;
+// ---- 3. tilt: the gyroscope leans the cards; sky.js reads it to drift the sky --------------------------------------
+// Each .tilt card carries --tx/--ty in -1..1, set on the cards themselves (setting them on the page root made the
+// browser re-check every element's style on every frame). Updated at most 30 times a second. The neutral pose
+// follows how you are holding the phone, slowly, so it never feels "stuck" at an angle.
+let base = null, tx = 0, ty = 0, gx = 0, gy = 0, rafT = 0, lastT = 0;
+const tilted = document.getElementsByClassName("tilt");   // live list: always the cards on screen now
+export function tilt() { return { tx, ty }; }
 function onOrient(e) {
   if (!full() || e.beta == null) return;
   const b = e.beta, g = e.gamma;
@@ -93,13 +96,15 @@ function onOrient(e) {
   gy = Math.max(-1, Math.min(1, (b - base.b) / 22));
   if (!rafT) rafT = requestAnimationFrame(stepTilt);
 }
-function stepTilt() {
+function stepTilt(now) {
   rafT = 0;
-  tx += (gx - tx) * 0.18;
-  ty += (gy - ty) * 0.18;
-  root.style.setProperty("--tx", tx.toFixed(3));
-  root.style.setProperty("--ty", ty.toFixed(3));
-  if (Math.abs(gx - tx) > 0.002 || Math.abs(gy - ty) > 0.002) rafT = requestAnimationFrame(stepTilt);
+  if (now - lastT < 33) { rafT = requestAnimationFrame(stepTilt); return; }
+  lastT = now;
+  tx += (gx - tx) * 0.3;
+  ty += (gy - ty) * 0.3;
+  const X = tx.toFixed(3), Y = ty.toFixed(3);
+  for (let i = 0; i < tilted.length; i++) { tilted[i].style.setProperty("--tx", X); tilted[i].style.setProperty("--ty", Y); }
+  if (Math.abs(gx - tx) > 0.004 || Math.abs(gy - ty) > 0.004) rafT = requestAnimationFrame(stepTilt);
 }
 window.addEventListener("deviceorientation", onOrient, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) base = null; });
@@ -175,7 +180,7 @@ export function confetti({ x = innerWidth / 2, y = innerHeight * 0.35, count = 1
     confettiCanvas.className = "confetti";
     document.body.appendChild(confettiCanvas);
   }
-  const cv = confettiCanvas, dpr = Math.min(3, devicePixelRatio || 1);
+  const cv = confettiCanvas, dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

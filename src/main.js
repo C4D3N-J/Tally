@@ -8,6 +8,7 @@ import { icon, closeTop, toast } from "./ui.js";
 import { swapViews, setHaptics, buzz, sparksAt, live } from "./fx.js";
 import { openEntry } from "./views/entry.js";
 import { playIntro, introMode } from "./intro.js";
+import { startSky } from "./sky.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -29,6 +30,7 @@ try { early = JSON.parse(localStorage.getItem("tally-look") || "{}"); } catch { 
 if (early.theme) root.dataset.theme = early.theme;
 if (early.motion) root.dataset.motion = early.motion;
 setHaptics(early.haptics !== false);
+startSky();
 
 const ctx = {
   refs: null,
