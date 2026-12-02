@@ -1,4 +1,4 @@
-// The add / edit sheet: a big amount on its own keypad, a liquid Expense/Income switch, category chips that light
+// The add / edit sheet: a big amount on its own calculator keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
 import { db, saveTxn, learnRule } from "../db.js";
 import { esc, money, today, dayLabel, currencySymbol } from "../fmt.js";
@@ -6,6 +6,7 @@ import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
 import { editCategory } from "./category.js";
+import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
 export async function openEntry(ctx, { txn = null, from = null, kind = "expense" } = {}) {
   const { refs } = ctx;
@@ -14,7 +15,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const payees = [...new Set(recent.map((t) => t.payee).filter(Boolean))].slice(0, 60);
   const st = {
     kind: txn ? (txn.amount > 0 ? "income" : "expense") : kind,
-    digits: txn ? String(Math.abs(txn.amount)) : "",
+    expr: txn ? fromCents(Math.abs(txn.amount)) : "",   // what's on the calculator, e.g. "12.5+8"
     categoryId: txn?.categoryId ?? null,
     accountId: txn?.accountId ?? (refs.accounts.find((a) => !a.archived) || refs.accounts[0])?.id,
     date: txn?.date || today(),
@@ -23,7 +24,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     picked: !!txn,
   };
 
-  const cents = () => +(st.digits || 0);
+  const cents = () => evaluate(st.expr) ?? 0;
   // ctx.refs, not refs: it's reloaded when a category is added from the "Other" tile
   const catsFor = (k) => ctx.refs.categories.filter((c) => c.kind === k);
   // The category called "Other" isn't shown as a chip: the Other tile stands for it, and opens the new-category window
@@ -35,7 +36,11 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       <button role="tab" data-kind="expense">Expense</button>
       <button role="tab" data-kind="income">Income</button>
     </div>
-    <div class="amount" aria-live="polite"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
+    <div class="amount-wrap">
+      <div class="amount" aria-live="polite"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
+      <button class="icon-btn amount-del no-buzz" data-del-key aria-label="Delete (hold to clear)">${icon("backspace")}</button>
+      <div class="amount-calc" aria-live="polite"></div>
+    </div>
     <div class="field-row">
       <label class="field grow">${icon("tag")}<input class="no-jelly" name="payee" list="payees" placeholder="What was it?" autocomplete="off" value="${esc(st.payee)}" maxlength="80"></label>
       <datalist id="payees">${payees.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
@@ -45,7 +50,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     ${refs.accounts.filter((a) => !a.archived).length > 1 ? `<div class="accts chips-scroll">${refs.accounts.filter((a) => !a.archived).map((a) => `<button class="chip" data-acct="${a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>` : ""}
     <label class="field note-field">${icon("edit")}<input class="no-jelly" name="note" placeholder="Note (optional)" value="${esc(st.note)}" maxlength="140"></label>
     <div class="keypad">
-      ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map((k) => `<button class="key no-buzz" data-key="${k}">${k === "del" ? icon("backspace") : k}</button>`).join("")}
+      ${["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", ".", "0", "=", "+"].map((k) => `<button class="key no-buzz ${"÷×−+".includes(k) ? "key-op" : k === "=" ? "key-eq" : ""}" data-key="${k}" aria-label="${{ "÷": "divide", "×": "times", "−": "minus", "+": "plus", "=": "equals" }[k] || k}">${k}</button>`).join("")}
     </div>
     <div class="entry-actions">
       ${txn ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}
@@ -57,10 +62,17 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const num = el.querySelector(".amount-num");
   const segEl = el.querySelector(".seg-kind");
 
+  const calcEl = el.querySelector(".amount-calc");
   function paintAmount(bump) {
-    const v = cents();
-    num.textContent = (v / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    el.querySelector(".amount").classList.toggle("is-zero", v === 0);
+    const amt = el.querySelector(".amount");
+    const sum = hasOp(st.expr);
+    num.textContent = pretty(st.expr);
+    amt.classList.toggle("is-zero", !st.expr);
+    amt.classList.toggle("is-expr", sum);
+    amt.classList.toggle("is-long", pretty(st.expr).length > 14);
+    const c = evaluate(st.expr);
+    calcEl.textContent = !sum ? "" : c === null ? "Can't divide by zero" : c <= 0 ? `= ${money(c)} (needs to be above zero)` : `= ${money(c)}`;
+    el.querySelector(".key-eq").classList.toggle("ready", sum);
     if (bump) pop(num);
   }
   function paintKind() {
@@ -91,9 +103,24 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const k = e.target.closest("[data-key]")?.dataset.key;
     if (!k) return;
     buzz.tap();
-    if (k === "del") st.digits = st.digits.slice(0, -1);
-    else if ((st.digits + k).replace(/^0+/, "").length <= 9) st.digits = (st.digits + k).replace(/^0+/, "");
-    paintAmount(k !== "del");
+    const before = st.expr;
+    st.expr = press(st.expr, k);
+    if (st.expr === before) { if (k === "=" && hasOp(before)) shake(el.querySelector(".amount")); return; }
+    paintAmount(k === "=" ? false : true);
+    if (k === "=") { pop(el.querySelector(".amount")); sparksAt(el.querySelector(".amount-num"), "var(--au-c3)", 10); }
+  });
+  // backspace beside the amount: tap to delete one, hold to clear
+  const delBtn = el.querySelector("[data-del-key]");
+  let hold = null;
+  delBtn.addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "fired"; if (st.expr) { st.expr = ""; buzz.thud(); paintAmount(); shake(el.querySelector(".amount")); } }, 450); });
+  const stopHold = () => { if (hold !== "fired") clearTimeout(hold); };
+  delBtn.addEventListener("pointerup", stopHold);
+  delBtn.addEventListener("pointerleave", stopHold);
+  delBtn.addEventListener("click", () => {
+    if (hold === "fired") { hold = null; return; }
+    hold = null;
+    if (!st.expr) return;
+    buzz.tap(); st.expr = press(st.expr, "del"); paintAmount();
   });
   el.querySelector(".cats").addEventListener("click", async (e) => {
     const ob = e.target.closest("[data-other]");
@@ -133,12 +160,19 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const dateIn = el.querySelector("[name=date]");
   dateIn.addEventListener("change", () => { if (dateIn.value) { st.date = dateIn.value; paintDate(); } });
 
-  // Keyboard up = hide the keypad so the field stays visible
-  el.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=date])")) el.classList.add("typing"); });
-  el.addEventListener("focusout", () => setTimeout(() => { if (!el.contains(document.activeElement) || !document.activeElement.matches("input")) el.classList.remove("typing"); }, 60));
+  // Keyboard up: nothing is hidden or moved under your finger; once the keyboard has opened (the sheet gets shorter),
+  // scroll the field you're typing in into view inside the sheet.
+  el.addEventListener("focusin", (e) => {
+    if (!e.target.matches("input:not([type=date])")) return;
+    setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
+  });
 
   el.querySelector("[data-save]").addEventListener("click", async (e) => {
-    if (!cents()) { shake(el.querySelector(".amount")); return; }
+    if (evaluate(st.expr) === null || cents() <= 0) {
+      shake(el.querySelector(".amount"));
+      if (st.expr && hasOp(st.expr)) toast(cents() <= 0 && evaluate(st.expr) !== null ? "The total needs to be above zero" : "That sum doesn't work out");
+      return;
+    }
     if (!st.categoryId) { shake(el.querySelector(".cats")); toast("Pick a category"); return; }
     const amount = st.kind === "income" ? cents() : -cents();
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId, importHash: txn?.importHash });

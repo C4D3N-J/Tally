@@ -72,8 +72,14 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
     scrim.classList.add("open");
     bloom(panel, from, { big: tall });
   });
+  // Tap outside to close, but only when the tap also *started* outside: if the sheet moves under a finger (the keyboard
+  // opening, content changing) the lift-off must not count as a tap on the backdrop.
+  let downOnScrim = false;
+  scrim.addEventListener("pointerdown", (e) => { downOnScrim = e.target === scrim; });
   scrim.addEventListener("click", (e) => {
-    if (e.target === scrim || e.target.closest("[data-close]")) ctl.close();
+    if (e.target.closest("[data-close]")) return ctl.close();
+    if (e.target === scrim && downOnScrim) ctl.close();
+    downOnScrim = false;
   });
   dragToDismiss(panel, ctl);
   onMount && onMount(panel, ctl);

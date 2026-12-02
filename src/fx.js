@@ -247,15 +247,14 @@ export function bloom(panel, fromEl, { big = false } = {}) {
   const R = farthest(bx, by, pr.width, pr.height);
   const dx = (cx - (pr.left + bx)) * 0.5, dy = (cy - (pr.top + by)) * 0.5;
   droplet({ x: cx, y: cy }, { x: pr.left + bx, y: pr.top + by });
-  const at = ` at ${bx}px ${by}px)`;
   panel.style.transformOrigin = `${bx}px ${by}px`;
   const w = big ? 1.6 : 1;
   const a = panel.animate([
-    { clipPath: "circle(0px" + at, transform: `translate(${dx}px,${dy}px) scale(.45)`, opacity: .6 },
-    { clipPath: `circle(${Math.round(R * 0.62)}px` + at, transform: `translate(0,0) scale(${1 + 0.045 * w},${1 - 0.045 * w})`, opacity: 1, offset: .48 },
-    { clipPath: `circle(${Math.round(R * 0.92)}px` + at, transform: `scale(${1 - 0.018 * w},${1 + 0.024 * w})`, offset: .7 },
-    { clipPath: `circle(${R}px` + at, transform: `scale(${1 + 0.008 * w},${1 - 0.006 * w})`, offset: .86 },
-    { clipPath: `circle(${R}px` + at, transform: "none", opacity: 1 },
+    { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0 },
+    { transform: `translate(0,0) scale(${1 + 0.035 * w},${1 - 0.035 * w})`, opacity: 1, offset: .45 },
+    { transform: `scale(${1 - 0.014 * w},${1 + 0.018 * w})`, offset: .68 },
+    { transform: `scale(${1 + 0.006 * w},${1 - 0.005 * w})`, offset: .85 },
+    { transform: "none", opacity: 1 },
   ], { duration: big ? 780 : 640, easing: "cubic-bezier(.22,.9,.3,1)" });
   return a.finished.catch(() => {}).then(() => { panel.style.transformOrigin = ""; });
 }
@@ -271,13 +270,12 @@ export function pour(panel, toEl) {
   }
   const cx = tr.left + tr.width / 2, cy = tr.top + tr.height / 2;
   const bx = Math.min(Math.max(cx - pr.left, 0), pr.width), by = Math.min(Math.max(cy - pr.top, 0), pr.height);
-  const R = farthest(bx, by, pr.width, pr.height), at = ` at ${bx}px ${by}px)`;
   panel.style.transformOrigin = `${bx}px ${by}px`;
   return panel.animate([
-    { clipPath: `circle(${R}px` + at, transform: "none", opacity: 1 },
-    { clipPath: `circle(${Math.round(R * 0.45)}px` + at, transform: "scale(.96,1.03)", opacity: .9, offset: .45 },
-    { clipPath: "circle(0px" + at, transform: `translate(${(cx - pr.left - bx) * 0.5}px,${(cy - pr.top - by) * 0.5}px) scale(.4)`, opacity: 0 },
-  ], { duration: 360, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {});
+    { transform: "none", opacity: 1 },
+    { transform: "scale(.96,1.03)", opacity: .85, offset: .45 },
+    { transform: `translate(${(cx - pr.left - bx) * 0.5}px,${(cy - pr.top - by) * 0.5}px) scale(.3)`, opacity: 0 },
+  ], { duration: 340, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {});
 }
 
 // ---- 7. small gestures -----------------------------------------------------------------------------------------------
