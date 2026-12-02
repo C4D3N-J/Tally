@@ -402,7 +402,8 @@ button:disabled { opacity: .4; cursor: default; }
 .seg[data-on="expense"] [data-k="expense"], .seg[data-on="income"] [data-k="income"],
 .seg[data-on="full"] [data-m="full"], .seg[data-on="calm"] [data-m="calm"], .seg[data-on="off"] [data-m="off"] { color: #fff; }
 .seg[data-on="income"] .seg-blob { transform: translateX(100%); background: linear-gradient(135deg, #059669, var(--good)); box-shadow: 0 8px 22px -10px var(--good); }
-.seg[data-on="calm"] .seg-blob { transform: translateX(100%); }
+.seg[data-on="calm"] .seg-blob, .seg[data-on="quick"] .seg-blob { transform: translateX(100%); }
+.seg[data-on="quick"] [data-m="quick"] { color: #fff; }
 .seg[data-on="off"] .seg-blob { transform: translateX(200%); }
 .seg-sm { margin: 0; min-width: 190px; }
 .seg-sm button { height: 34px; font-size: 13px; }

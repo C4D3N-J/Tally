@@ -268,10 +268,9 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
 }
 
 /** Which intro to show: the full one the first time a version runs, the quick one after that. */
-export function introMode(version, motion) {
-  if (motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return "still";
-  let seen = null;
-  try { seen = localStorage.getItem("tally-intro-seen"); localStorage.setItem("tally-intro-seen", version); } catch { /* private mode */ }
-  if (motion === "calm") return "quick";
-  return seen === version ? "quick" : "full";
+/** Which intro to play at launch: the Intro setting (Full by default, every time), unless motion is turned down. */
+export function introMode(pref = "full", motion = "full") {
+  if (motion === "off" || pref === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return "still";
+  if (pref === "quick" || motion === "calm") return "quick";
+  return "full";
 }

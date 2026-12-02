@@ -35,7 +35,10 @@ export async function render(view, ctx, sub) {
     <div class="set-row"><span>${icon("bolt")}<b>Motion</b></span>
       <div class="seg seg-sm seg-motion" data-on="${s.motion}"><i class="seg-blob"></i>
         ${["full", "calm", "off"].map((m) => `<button data-act="motion" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div></div>
-    <button class="set-row" data-act="intro"><span>${icon("spark")}<b>Replay the intro</b></span><small>${icon("right")}</small></button>
+    <div class="set-row"><span>${icon("spark")}<b>Intro</b></span>
+      <div class="seg seg-sm seg-motion seg-intro" data-on="${s.intro || "full"}"><i class="seg-blob"></i>
+        ${[["full", "Full"], ["quick", "Quick"], ["off", "Off"]].map(([k, l]) => `<button data-act="introPref" data-m="${k}">${l}</button>`).join("")}</div></div>
+    <button class="set-row" data-act="intro"><span>${icon("repeat")}<b>Replay the intro</b></span><small>${icon("right")}</small></button>
     <label class="set-row"><span>${icon("phone")}<b>Haptics</b></span>
       <span class="switch"><input type="checkbox" data-set="haptics" ${s.haptics ? "checked" : ""}><i></i></span></label>
     <label class="set-row"><span><em class="cur-badge">${esc(currencySymbol())}</em><b>Currency</b></span>
@@ -70,10 +73,15 @@ export async function render(view, ctx, sub) {
       view.querySelectorAll(".theme-card").forEach((c) => c.classList.toggle("on", c === el));
       sparksAt(el, getComputedStyle(el).getPropertyValue("--a"), 14);
     },
+    introPref: async (el) => {
+      await setSetting("intro", el.dataset.m);
+      await ctx.applySettings({ intro: el.dataset.m });
+      view.querySelector(".seg-intro").dataset.on = el.dataset.m;
+    },
     motion: async (el) => {
       await setSetting("motion", el.dataset.m);
       await ctx.applySettings({ motion: el.dataset.m });
-      view.querySelector(".seg-motion").dataset.on = el.dataset.m;
+      view.querySelector(".seg-motion:not(.seg-intro)").dataset.on = el.dataset.m;
     },
     backup: async (el) => {
       const data = JSON.stringify(await exportAll());

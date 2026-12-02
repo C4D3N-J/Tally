@@ -65,7 +65,7 @@ const ctx = {
     const meta = document.querySelector('meta[name="theme-color"]');
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
     if (meta && bg) meta.content = bg;
-    try { localStorage.setItem("tally-look", JSON.stringify({ theme: s.theme, motion: s.motion, haptics: !!s.haptics })); } catch { /* ignore */ }
+    try { localStorage.setItem("tally-look", JSON.stringify({ theme: s.theme, motion: s.motion, haptics: !!s.haptics, intro: s.intro })); } catch { /* ignore */ }
     if (Capacitor.isNativePlatform()) {
       SystemBars.setStyle({ style: s.theme === "light" ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {});
     }
@@ -73,10 +73,10 @@ const ctx = {
 };
 
 async function loadSettings() {
-  const [theme, motion, haptics, currency] = await Promise.all([
-    getSetting("theme", "cobalt"), getSetting("motion", "full"), getSetting("haptics", true), getSetting("currency", guessCurrency()),
+  const [theme, motion, haptics, currency, intro] = await Promise.all([
+    getSetting("theme", "cobalt"), getSetting("motion", "full"), getSetting("haptics", true), getSetting("currency", guessCurrency()), getSetting("intro", "full"),
   ]);
-  await ctx.applySettings({ theme, motion, haptics, currency });
+  await ctx.applySettings({ theme, motion, haptics, currency, intro });
 }
 
 // ---- shell: tab bar with a liquid blob, and the add button --------------------------------------------------------
@@ -169,7 +169,7 @@ async function boot() {
     current = location.hash.slice(2) || "home";
   })();
   await playIntro({
-    mode: introMode(__APP_VERSION__, early.motion),
+    mode: introMode(early.intro, early.motion),
     // never leave anyone stuck on the intro: a start-up error still opens the iris, onto the error message
     beforeReveal: async () => {
       try { await prep; await show(current, "none"); } catch (err) { fatal(err); }
