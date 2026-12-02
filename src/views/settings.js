@@ -34,6 +34,7 @@ export async function render(view, ctx, sub) {
     <div class="set-row"><span>${icon("bolt")}<b>Motion</b></span>
       <div class="seg seg-sm seg-motion" data-on="${s.motion}"><i class="seg-blob"></i>
         ${["full", "calm", "off"].map((m) => `<button data-act="motion" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div></div>
+    <button class="set-row" data-act="intro"><span>${icon("spark")}<b>Replay the intro</b></span><small>${icon("right")}</small></button>
     <label class="set-row"><span>${icon("phone")}<b>Haptics</b></span>
       <span class="switch"><input type="checkbox" data-set="haptics" ${s.haptics ? "checked" : ""}><i></i></span></label>
     <label class="set-row"><span><em class="cur-badge">${esc(currencySymbol())}</em><b>Currency</b></span>
@@ -61,6 +62,7 @@ export async function render(view, ctx, sub) {
   actions(view, {
     back: () => history.back(),
     go: (el) => ctx.go(el.dataset.to),
+    intro: () => ctx.replayIntro(),
     theme: async (el) => {
       await setSetting("theme", el.dataset.k);
       await ctx.applySettings({ theme: el.dataset.k });

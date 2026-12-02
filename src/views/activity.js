@@ -20,7 +20,7 @@ export async function render(view, ctx) {
   </div>
   <div class="month-switch ${query ? "dim" : ""}">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
-    <span class="month-name" style="view-transition-name: month">${esc(query ? "All time" : monthName(month))}</span>
+    <span class="month-name">${esc(query ? "All time" : monthName(month))}</span>
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${isNow ? "disabled" : ""}>${icon("right")}</button>
   </div>
   <div class="totals rise" style="--i:2"></div>
@@ -73,6 +73,6 @@ export async function deleteWithUndo(ctx, id, wrap) {
   // let the row collapse, then refresh the numbers
   wrap.style.height = wrap.offsetHeight + "px";
   requestAnimationFrame(() => { wrap.classList.add("collapsing"); wrap.style.height = "0px"; });
-  setTimeout(() => ctx.refresh({ quiet: true }), 300);
+  setTimeout(() => ctx.refresh(), 300);
   toast(`Deleted ${t.payee || "transaction"}`, { action: "Undo", onAction: async () => { await db.txns.add(t); ctx.refresh({ flash: true }); } });
 }

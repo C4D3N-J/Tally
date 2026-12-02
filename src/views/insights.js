@@ -48,7 +48,7 @@ export async function render(view, ctx) {
   <header class="top"><div class="top-titles"><small class="eyebrow">Where it went</small><h1 class="title-glow">Insights</h1></div></header>
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
-    <span class="month-name" style="view-transition-name: month">${esc(monthName(month))}</span>
+    <span class="month-name">${esc(monthName(month))}</span>
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${isNow ? "disabled" : ""}>${icon("right")}</button>
   </div>
 

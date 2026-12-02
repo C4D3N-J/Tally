@@ -5,7 +5,7 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 
 export default defineConfig({
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(process.env.VERSION_NAME || pkg.version) },
   build: { target: "es2022", outDir: "dist", assetsInlineLimit: 0 },
   server: { host: true },
 });

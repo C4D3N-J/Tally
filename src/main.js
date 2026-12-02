@@ -5,8 +5,9 @@ import { App } from "@capacitor/app";
 import { ensureSeeded, loadRefs, getSetting, postDueRecurring } from "./db.js";
 import { setCurrency, guessCurrency, thisMonth, shiftMonth } from "./fmt.js";
 import { icon, closeTop, toast } from "./ui.js";
-import { transition, setHaptics, buzz, sparksAt, live } from "./fx.js";
+import { swapViews, setHaptics, buzz, sparksAt, live } from "./fx.js";
 import { openEntry } from "./views/entry.js";
+import { playIntro, introMode } from "./intro.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -22,11 +23,19 @@ const root = document.documentElement;
 const app = document.getElementById("app");
 let current = "home";
 
+// The look is mirrored in localStorage so the intro can wear the right theme before the database has opened.
+let early = {};
+try { early = JSON.parse(localStorage.getItem("tally-look") || "{}"); } catch { /* first run or private mode */ }
+if (early.theme) root.dataset.theme = early.theme;
+if (early.motion) root.dataset.motion = early.motion;
+setHaptics(early.haptics !== false);
+
 const ctx = {
   refs: null,
   month: thisMonth(),
   settings: {},
   lastHero: null,
+  replayIntro: () => playIntro({ mode: ctx.settings.motion === "off" ? "still" : "full" }),
   go(route) {
     if (location.hash.slice(2) === route) return;
     location.hash = "#/" + route;
@@ -38,10 +47,10 @@ const ctx = {
     buzz.soft();
     show(current, delta > 0 ? "fwd" : "back");
   },
-  async refresh({ refs = false, settings = false, flash = false, quiet = false } = {}) {
+  async refresh({ refs = false, settings = false, flash = false } = {}) {
     if (refs || settings) ctx.refs = await loadRefs();
     if (settings) await loadSettings();
-    await show(current, quiet ? "none" : "same", { keepScroll: true });
+    await show(current, "same", { keepScroll: true });
     if (flash) document.querySelector(".hero, .list .row-wrap")?.classList.add("flash");
   },
   async applySettings(patch) {
@@ -54,6 +63,7 @@ const ctx = {
     const meta = document.querySelector('meta[name="theme-color"]');
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
     if (meta && bg) meta.content = bg;
+    try { localStorage.setItem("tally-look", JSON.stringify({ theme: s.theme, motion: s.motion, haptics: !!s.haptics })); } catch { /* ignore */ }
     if (Capacitor.isNativePlatform()) {
       SystemBars.setStyle({ style: s.theme === "light" ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {});
     }
@@ -114,22 +124,25 @@ function moveBlob(route) {
 }
 
 // ---- routing ------------------------------------------------------------------------------------------------------
-async function show(routeFull, dir, { keepScroll = false } = {}) {
+let showing = Promise.resolve();
+function show(routeFull, dir, opts) {
+  // one page change at a time, in order, so quick taps can't interleave two renders
+  showing = showing.then(() => doShow(routeFull, dir, opts)).catch((e) => console.error(e));
+  return showing;
+}
+async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   const [route, sub] = routeFull.split("/");
   const mod = await (views[route] || views.home)();
   const old = document.getElementById("view");
   const y = keepScroll ? scrollY : 0;
   const fresh = document.createElement("main");
   fresh.className = "view";
-  fresh.id = "view";
   fresh.dataset.route = route;
-  await transition(async () => {
-    old.replaceWith(fresh);
-    await mod.render(fresh, ctx, sub);
-    scrollTo(0, y);
-  }, dir);
   root.dataset.route = route;
   moveBlob(route);
+  await swapViews(old, fresh, () => mod.render(fresh, ctx, sub), dir);
+  fresh.id = "view";
+  if (keepScroll) scrollTo(0, y);
 }
 
 function onHash() {
@@ -142,24 +155,31 @@ function onHash() {
 }
 
 // ---- boot ---------------------------------------------------------------------------------------------------------
+// The intro starts at once; the database opens behind it. The first page is drawn just as the iris opens.
 async function boot() {
-  await ensureSeeded();
-  await loadSettings();
-  ctx.refs = await loadRefs();
-  const posted = await postDueRecurring();
-  shell();
-  current = location.hash.slice(2) || "home";
-  await show(current, "none");
+  let posted = 0;
+  const prep = (async () => {
+    await ensureSeeded();
+    await loadSettings();
+    ctx.refs = await loadRefs();
+    posted = await postDueRecurring();
+    shell();
+    current = location.hash.slice(2) || "home";
+  })();
+  await playIntro({
+    mode: introMode(__APP_VERSION__, early.motion),
+    // never leave anyone stuck on the intro: a start-up error still opens the iris, onto the error message
+    beforeReveal: async () => {
+      try { await prep; await show(current, "none"); } catch (err) { fatal(err); }
+    },
+  });
   window.addEventListener("hashchange", onHash);
   window.addEventListener("resize", () => moveBlob(current.split("/")[0]));
-
-  const splash = document.getElementById("splash");
-  splash.classList.add("done");
-  setTimeout(() => splash.remove(), 900);
-  if (posted) setTimeout(() => toast(`Added ${posted} repeating item${posted === 1 ? "" : "s"} that came due`), 900);
+  if (posted) toast(`Added ${posted} repeating item${posted === 1 ? "" : "s"} that came due`);
 
   if (Capacitor.isNativePlatform()) {
     App.addListener("backButton", () => {
+      if (document.querySelector("#splash")) return;
       if (closeTop()) return;
       if (current !== "home") history.back();
       else App.minimizeApp();
@@ -172,8 +192,8 @@ async function boot() {
   }
 }
 
-boot().catch((err) => {
+function fatal(err) {
   console.error(err);
-  document.getElementById("splash")?.remove();
   app.innerHTML = `<div class="fatal"><h1>Something went wrong</h1><p>${String(err && err.message || err).replace(/</g, "&lt;")}</p></div>`;
-});
+}
+boot().catch((err) => { document.getElementById("splash")?.remove(); fatal(err); });

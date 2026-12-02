@@ -9,7 +9,8 @@ export function txnRow(t, refs, i = 0) {
   const color = c?.color || "#64748b";
   const title = t.payee || c?.name || "Untitled";
   const sub = [c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
-  return `<div class="row-wrap" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
+  // only the first screenful rises in; animating hundreds of rows at once is what makes long lists stutter
+  return `<div class="row-wrap ${i >= 16 ? "no-rise" : ""}" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
     <div class="row-del" aria-hidden="true">${icon("trash")}</div>
     <button class="row" data-act="edit" data-id="${t.id}">
       <span class="row-ic" style="--c:${color}">${esc(c?.emoji || "•")}</span>
@@ -42,8 +43,8 @@ export function swipeRows(host, onDelete) {
     if (!el) return;
     const mx = e.clientX - x0, my = e.clientY - y0;
     if (!locked) {
-      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3) { locked = "x"; el.classList.add("swiping"); el.setPointerCapture?.(e.pointerId); }
-      else if (Math.abs(my) > 10) { locked = "y"; el = null; return; }
+      if (Math.abs(mx) > 14 && Math.abs(mx) > Math.abs(my) * 2) { locked = "x"; el.classList.add("swiping"); el.setPointerCapture?.(e.pointerId); }
+      else if (Math.abs(my) > 8) { locked = "y"; el = null; return; }
       else return;
     }
     dx = Math.min(0, mx);

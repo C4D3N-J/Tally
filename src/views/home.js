@@ -33,12 +33,12 @@ export async function render(view, ctx) {
 
   <div class="month-switch" role="group" aria-label="Month">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
-    <span class="month-name" style="view-transition-name: month">${esc(monthName(month))}</span>
+    <span class="month-name">${esc(monthName(month))}</span>
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${isNow ? "disabled" : ""}>${icon("right")}</button>
   </div>
 
   ${count === 0 ? emptyState() : `
-  <section class="card hero tilt rim mood-${mood} rise" style="--i:0; view-transition-name: hero">
+  <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
     <div class="hero-glow" aria-hidden="true"></div>
     <small class="eyebrow">${esc(heroLabel)}</small>
     <div class="hero-num ${mood === "over" ? "neg" : ""}" data-count="${heroValue}" data-signed="${budgetTotal ? 0 : 1}">${money(0)}</div>

@@ -145,7 +145,7 @@ export async function render(view, ctx) {
       buzz.ok();
       confetti({ count: 160 });
       toast(`Imported ${n} transaction${n === 1 ? "" : "s"}`);
-      await ctx.refresh({ quiet: true });
+      await ctx.refresh();
       ctx.go("activity");
     },
   });

@@ -24,47 +24,67 @@ export const buzz = {
   warn() { if (hapticsOn && native) Haptics.notification({ type: NotificationType.Warning }).catch(() => {}); },
 };
 
-// ---- 1. jelly: every press squashes and settles (size-aware) -----------------------------------------------------
-const JELLY = "button, a[href], [role='button'], .chip, .tile, .cat-pick, .key";
-const NO_JELLY = "input, select, textarea, .no-jelly";
-document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest || e.button) return;
-  const el = e.target.closest(JELLY);
-  if (!el || el.disabled || e.target.closest(NO_JELLY)) return;
+// ---- 1+2. presses: jelly squash, ripple, buzz ----------------------------------------------------------------------
+// A finger landing on a card might be the start of a scroll, so nothing reacts straight away. The press "counts"
+// once the finger has stayed put for a moment, or lifts without moving; a scroll (pointercancel, or moving more than
+// a few pixels) cancels it. The squash runs through the Web Animations API on the `scale` property, so it layers on
+// top of whatever CSS animation the element already has instead of replacing (and restarting) it.
+const JELLY = "button, a[href], [role='button'], .chip, .cat-pick, .key, label.set-row";
+const NO_JELLY = "input:not([type=checkbox]):not([type=file]), select, textarea, .no-jelly";
+const HOLD_MS = 90, SLOP = 9;
+let cand = null;
+
+function firePress(c) {
+  if (c.fired) return;
+  c.fired = true;
+  const el = c.el;
   if (!el.closest(".no-buzz")) buzz.tap();
   if (!live()) return;
   const r = el.getBoundingClientRect();
-  el.style.setProperty("--jx", Math.min(1, 44 / Math.max(1, r.width)).toFixed(3));
-  el.style.setProperty("--jy", Math.min(1, 44 / Math.max(1, r.height)).toFixed(3));
-  el.classList.remove("au-jelly");
-  void el.offsetWidth;
-  el.classList.add("au-jelly");
-}, true);
-document.addEventListener("animationend", (e) => {
-  if (e.animationName === "au-jelly") e.target.classList.remove("au-jelly");
-}, true);
+  const jx = Math.min(1, 44 / Math.max(1, r.width)), jy = Math.min(1, 44 / Math.max(1, r.height));
+  el.animate([
+    { scale: "1 1" },
+    { scale: `${1 - 0.09 * jx} ${1 - 0.13 * jy}`, offset: 0.22 },
+    { scale: `${1 + 0.05 * jx} ${1 + 0.04 * jy}`, offset: 0.48 },
+    { scale: `${1 - 0.02 * jx} ${1 - 0.01 * jy}`, offset: 0.7 },
+    { scale: "1 1" },
+  ], { duration: 480, easing: "cubic-bezier(.2,.9,.3,1.2)", composite: "replace" });
+  const b = el.closest(".btn-primary, .fab, .ripple");
+  if (b && !b.disabled) {
+    const br = b.getBoundingClientRect(), size = Math.max(br.width, br.height) * 2.2;
+    const w = document.createElement("span");
+    w.className = "au-ripple";
+    w.style.cssText = `left:${c.x - br.left}px;top:${c.y - br.top}px;width:${size}px;height:${size}px`;
+    b.appendChild(w);
+    w.animate([{ transform: "translate(-50%,-50%) scale(0)", opacity: .5 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 0 }],
+      { duration: 700, easing: "cubic-bezier(.2,.8,.3,1)" }).onfinish = () => w.remove();
+  }
+}
+function dropPress() { if (cand) { clearTimeout(cand.timer); cand = null; } }
 
-// ---- 2. ripples: liquid from the press point ---------------------------------------------------------------------
 document.addEventListener("pointerdown", (e) => {
-  if (!live() || !e.target.closest) return;
-  const b = e.target.closest(".btn-primary, .fab, .ripple");
-  if (!b || b.disabled) return;
-  const r = b.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
-  const w = document.createElement("span");
-  w.className = "au-ripple";
-  w.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;width:${size}px;height:${size}px`;
-  b.appendChild(w);
-  w.animate([{ transform: "translate(-50%,-50%) scale(0)", opacity: .5 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 0 }],
-    { duration: 700, easing: "cubic-bezier(.2,.8,.3,1)" }).onfinish = () => w.remove();
-}, true);
+  dropPress();
+  if (!e.target.closest || e.button) return;
+  if (e.target.closest(NO_JELLY)) return;
+  const el = e.target.closest(JELLY);
+  if (!el || el.disabled) return;
+  const c = { el, x: e.clientX, y: e.clientY, fired: false };
+  c.timer = setTimeout(() => firePress(c), e.pointerType === "mouse" ? 0 : HOLD_MS);
+  cand = c;
+}, { capture: true, passive: true });
+document.addEventListener("pointermove", (e) => {
+  if (cand && !cand.fired && Math.hypot(e.clientX - cand.x, e.clientY - cand.y) > SLOP) dropPress();
+}, { capture: true, passive: true });
+document.addEventListener("pointerup", () => { if (cand && !cand.fired) firePress(cand); cand = null; }, { capture: true, passive: true });
+document.addEventListener("pointercancel", dropPress, { capture: true, passive: true });
+window.addEventListener("scroll", dropPress, { passive: true, capture: true });
 
 // ---- 3. tilt: the gyroscope leans the cards and drifts the sky; a finger on a card leans it too --------------------
 // Root carries --tx/--ty in -1..1. The neutral pose follows how you are holding the phone, slowly, so it never
 // feels "stuck" at an angle.
-let base = null, tx = 0, ty = 0, gx = 0, gy = 0, rafT = 0, lastOri = 0;
+let base = null, tx = 0, ty = 0, gx = 0, gy = 0, rafT = 0;
 function onOrient(e) {
   if (!full() || e.beta == null) return;
-  lastOri = performance.now();
   const b = e.beta, g = e.gamma;
   if (!base) base = { b, g };
   base.b += (b - base.b) * 0.012;
@@ -84,9 +104,9 @@ function stepTilt() {
 window.addEventListener("deviceorientation", onOrient, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) base = null; });
 
-// A finger dragging over a .tilt card leans that card towards it (works without a gyroscope, e.g. in a browser).
+// A mouse over a .tilt card leans it towards the pointer (for desktop browsers; on the phone the gyroscope does it).
 document.addEventListener("pointermove", (e) => {
-  if (!full() || !e.target.closest) return;
+  if (!full() || e.pointerType === "touch" || !e.target.closest) return;
   const c = e.target.closest(".tilt");
   if (!c) return;
   const r = c.getBoundingClientRect();
@@ -270,9 +290,37 @@ export function pop(el) {
     { duration: 520, easing: "cubic-bezier(.2,.9,.3,1.2)" });
 }
 
-/** Swap page content with a View Transition where the browser has one (Chrome WebView does). */
-export function transition(update, dir = "none") {
-  root.dataset.dir = dir;
-  if (!document.startViewTransition || !live()) { update(); return Promise.resolve(); }
-  return document.startViewTransition(update).finished.catch(() => {});
+/**
+ * Swap one page for the next. The old page is pinned where it was (position: fixed at its scroll offset) and slides
+ * and fades away while the new one slides in, transform and opacity only, so nothing is snapshotted or re-blurred.
+ * dir: "fwd" | "back" slide; "none" swap in place (cards still rise in); "same" swap with everything already settled
+ * (used for refreshes after a save or delete, so the page doesn't replay its entrance).
+ */
+let leaving = [];
+export async function swapViews(oldEl, newEl, render, dir = "none") {
+  // a swap already under way finishes instantly
+  leaving.forEach((el) => el.remove());
+  leaving = [];
+  const moving = live() && (dir === "fwd" || dir === "back");
+  if (!moving) {
+    if (dir === "same") newEl.classList.add("still");
+    await render();
+    oldEl.replaceWith(newEl);
+    requestAnimationFrame(() => setTimeout(() => newEl.classList.remove("still"), 50));
+    return;
+  }
+  const y = scrollY;
+  await render();                     // build the new page off-screen first, so it lands complete
+  oldEl.style.cssText += `;position:fixed;left:0;right:0;top:${-y}px;pointer-events:none;z-index:0`;
+  oldEl.removeAttribute("id");
+  oldEl.classList.add("leaving");
+  oldEl.after(newEl);
+  scrollTo(0, 0);
+  leaving.push(oldEl);
+  const s = dir === "fwd" ? 1 : -1;
+  const out = oldEl.animate([{ transform: "none", opacity: 1 }, { transform: `translate3d(${-9 * s}%,0,0) scale(.97)`, opacity: 0 }],
+    { duration: 240, easing: "cubic-bezier(.4,0,.8,.6)", fill: "forwards" });
+  newEl.animate([{ transform: `translate3d(${12 * s}%,0,0)`, opacity: 0 }, { transform: "none", opacity: 1 }],
+    { duration: 380, easing: "cubic-bezier(.2,.9,.25,1)" });
+  out.finished.catch(() => {}).then(() => { oldEl.remove(); leaving = leaving.filter((x) => x !== oldEl); });
 }
