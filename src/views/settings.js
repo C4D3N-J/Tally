@@ -145,9 +145,11 @@ async function renderCategories(view, ctx) {
   const cats = await db.categories.orderBy("order").toArray();
   const counts = {};
   await db.txns.each((t) => { counts[t.categoryId] = (counts[t.categoryId] || 0) + 1; });
+  const repeats = {};
+  (await db.recurring.toArray()).filter((r) => r.fromCategory && r.active).forEach((r) => (repeats[r.categoryId] = r));
   const block = (kind, title) => `<div class="sec-head"><h2>${title}</h2></div><div class="card list-card">
     ${cats.filter((c) => c.kind === kind).map((c, i) => `<button class="up-row rise" style="--i:${i}" data-act="edit" data-id="${c.id}">
-      <span class="row-ic" style="--c:${c.color}">${esc(c.emoji)}</span><span class="row-main"><b>${esc(c.name)}</b><small>${counts[c.id] || 0} transactions${c.budget ? " · " + money(c.budget, { whole: true }) + "/mo" : ""}</small></span>${icon("right", "dim")}</button>`).join("")}</div>`;
+      <span class="row-ic" style="--c:${c.color}">${esc(c.emoji)}</span><span class="row-main"><b>${esc(c.name)}</b><small>${counts[c.id] || 0} transactions${c.budget ? " · " + money(c.budget, { whole: true }) + "/mo" : ""}${repeats[c.id] ? " · repeats every " + esc(repeats[c.id].every) : ""}</small></span>${icon("right", "dim")}</button>`).join("")}</div>`;
   view.innerHTML = subHeader("Categories") + block("expense", "Expense") + block("income", "Income");
   actions(view, {
     back: () => history.back(),

@@ -631,6 +631,14 @@ button:disabled { opacity: .4; cursor: default; }
 .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-bottom: 14px; }
 .emoji { aspect-ratio: 1; border-radius: 14px; font-size: 22px; display: grid; place-items: center; background: var(--au-glass-2); border: 1px solid transparent; }
 .emoji.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* the "Repeats" box in the category editor */
+.repeat-box { border-radius: 18px; background: var(--au-glass-2); border: 1px solid var(--au-rim); margin: 12px 0 14px; transition: border-color .3s; }
+.repeat-box.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.repeat-box .set-row small { display: block; color: var(--ink-3); font-size: 12.5px; font-weight: 500; }
+.repeat-fields { display: none; padding: 4px 12px 2px; }
+.repeat-box.on .repeat-fields { display: block; animation: rise .4s cubic-bezier(.2, .9, .3, 1) both; }
+.repeat-fields .every { margin: 0 -12px 10px; padding-inline: 12px; }
+.repeat-fields .fine { margin: 0 0 10px; }
 /* the searchable icon library */
 .emoji-pick { margin-bottom: 14px; }
 .emoji-search { margin-bottom: 8px; }
@@ -723,3 +731,4 @@ button:disabled { opacity: .4; cursor: default; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; }
   .tilt { transform: none !important; }
 }
+.field input[type="date"]:not(.date-field input) { flex: none; min-width: 9.5em; text-align: right; }

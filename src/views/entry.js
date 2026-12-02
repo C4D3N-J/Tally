@@ -122,11 +122,34 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     if (!st.expr) return;
     buzz.tap(); st.expr = press(st.expr, "del"); paintAmount();
   });
-  el.querySelector(".cats").addEventListener("click", async (e) => {
+  // Hold a category to edit it (rename, icon, colour, repeats, delete). A drag or scroll cancels the hold.
+  const catsEl = el.querySelector(".cats");
+  let holdT = null, held = false, hx = 0, hy = 0;
+  const cancelHold = () => { clearTimeout(holdT); holdT = null; };
+  catsEl.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-cat], [data-other]");
+    if (!b) return;
+    held = false; hx = e.clientX; hy = e.clientY;
+    cancelHold();
+    holdT = setTimeout(async () => {
+      holdT = null;
+      const c = b.dataset.cat ? ctx.refs.categories.find((x) => x.id === +b.dataset.cat) : catsFor(st.kind).find(isOther);
+      if (!c) return;   // the Other tile with no "Other" category behind it: nothing to edit
+      held = true; buzz.thud(); pop(b);
+      await editCategory(ctx, c, b);
+      paintKind();      // renamed, recoloured or deleted: redraw the chips
+    }, 480);
+  });
+  catsEl.addEventListener("pointermove", (e) => { if (holdT && Math.hypot(e.clientX - hx, e.clientY - hy) > 9) cancelHold(); });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) catsEl.addEventListener(ev, cancelHold);
+  catsEl.addEventListener("scroll", cancelHold, { passive: true });
+  catsEl.addEventListener("contextmenu", (e) => e.preventDefault());
+  catsEl.addEventListener("click", async (e) => {
+    if (held) { held = false; e.preventDefault(); return; }   // the lift-off after a hold isn't a pick
     const ob = e.target.closest("[data-other]");
     if (ob) {
       const other = catsFor(st.kind).find(isOther);
-      const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null });
+      const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null, amount: cents() });
       if (id == null) return;
       st.categoryId = id; st.picked = true; paintKind();
       const nb = el.querySelector(`[data-cat="${id}"]`) || el.querySelector("[data-other]");
