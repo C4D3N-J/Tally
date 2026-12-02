@@ -13,10 +13,13 @@ export function swatches(current) {
 const btn = (e, current) => `<button type="button" class="emoji ${e === current ? "on" : ""}" data-emoji="${esc(e)}">${esc(e)}</button>`;
 const PICTO = /\p{Extended_Pictographic}/u;
 
+// Colour emoji are costly to draw, so the full library isn't drawn at once: the first sections now, the next ones as
+// you scroll towards them (see wirePickers).
+const FIRST = 2;
+const sectionHtml = (s, current) => `<h3 class="emoji-sec">${esc(s.name)}</h3><div class="emoji-grid">${s.items.map((x) => btn(x.e, current)).join("")}</div>`;
+
 function listHtml(q, current) {
-  if (!q.trim()) {
-    return EMOJI_SECTIONS.map((s) => `<h3 class="emoji-sec">${esc(s.name)}</h3><div class="emoji-grid">${s.items.map((x) => btn(x.e, current)).join("")}</div>`).join("");
-  }
+  if (!q.trim()) return EMOJI_SECTIONS.slice(0, FIRST).map((s) => sectionHtml(s, current)).join("");
   const hits = searchEmoji(q);
   // typed or pasted an emoji that isn't in the library? offer it as-is
   const typed = [...new Intl.Segmenter().segment(q.trim())].map((s) => s.segment).filter((g) => PICTO.test(g) && !hits.some((h) => h.e === g));
@@ -37,7 +40,15 @@ export function emojiPicker(current) {
 /** Wires the swatches, the icon picker and its search to `st` ({ color, emoji }) and the .pick-preview. */
 export function wirePickers(el, st) {
   const q = el.querySelector("[data-emoji-q]"), list = el.querySelector("[data-emoji-list]");
-  q?.addEventListener("input", () => { list.innerHTML = listHtml(q.value, st.emoji); list.scrollTop = 0; });
+  let shown = FIRST;
+  const more = () => {
+    // within a screenful of the end of what's drawn: add the next section
+    while (!q.value.trim() && shown < EMOJI_SECTIONS.length && list.scrollTop + list.clientHeight * 2 > list.scrollHeight) {
+      list.insertAdjacentHTML("beforeend", sectionHtml(EMOJI_SECTIONS[shown++], st.emoji));
+    }
+  };
+  list?.addEventListener("scroll", more, { passive: true });
+  q?.addEventListener("input", () => { list.innerHTML = listHtml(q.value, st.emoji); list.scrollTop = 0; shown = FIRST; more(); });
   el.addEventListener("click", (e) => {
     const sw = e.target.closest("[data-color]"), em = e.target.closest("[data-emoji]");
     if (sw) { st.color = sw.dataset.color; el.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("on", x === sw)); pop(sw); }

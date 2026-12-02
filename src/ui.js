@@ -56,11 +56,12 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
   let resolve, closed = false;
   const done = new Promise((r) => (resolve = r));
   const ctl = {
-    el: panel, scrim, done,
+    el: panel, scrim, done, tall, settled: false, dragging: false,
     async close(result) {
       if (closed) return;
       closed = true;
       stack.splice(stack.indexOf(ctl), 1);
+      cover();                         // show what's underneath again before this one animates away
       scrim.classList.add("closing");
       await pour(panel, from);
       scrim.remove();
@@ -70,7 +71,10 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
   stack.push(ctl);
   requestAnimationFrame(() => {
     scrim.classList.add("open");
-    bloom(panel, from, { big: tall });
+    bloom(panel, from, { big: tall }).then(() => {
+      ctl.settled = true; cover();
+      if (tall && window.ResizeObserver) new ResizeObserver(() => !closed && cover()).observe(panel);   // content grew or shrank
+    });
   });
   // Tap outside to close, but only when the tap also *started* outside: if the sheet moves under a finger (the keyboard
   // opening, content changing) the lift-off must not count as a tap on the backdrop.
@@ -87,13 +91,28 @@ export function sheet(html, { from = null, title = "", tall = false, onMount } =
 }
 
 export function topSheet() { return stack[stack.length - 1]; }
+/**
+ * Graphics memory: a full-height sheet hides nearly everything below it, but the phone still keeps all of it drawn
+ * (the page, its cards, the sheet underneath...). With two tall sheets open that ran the GPU out of memory, and the
+ * top sheet would drop out for a few frames at a time. So once a tall sheet has finished opening, everything it
+ * covers stops being drawn (visibility: hidden) and the sky pauses. It all comes back the moment the sheet starts to
+ * close or is dragged.
+ */
+function cover() {
+  let top = -1;
+  // only a sheet that really covers the screen (most of its height) may hide what's under it
+  stack.forEach((s, i) => { if (s.tall && s.settled && !s.dragging && s.el.offsetHeight > innerHeight * 0.8) top = i; });
+  stack.forEach((s, i) => s.scrim.classList.toggle("covered", i < top));
+  document.documentElement.classList.toggle("sheet-cover", top >= 0);
+}
+
 export function closeTop() { const s = topSheet(); if (s) { s.close(); return true; } return false; }
 
 function dragToDismiss(panel, ctl) {
   const grab = panel.querySelector(".sheet-grab");
   const head = panel.querySelector(".sheet-head");
   let y0 = null, dy = 0, t0 = 0;
-  const start = (e) => { y0 = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = "none"; e.target.setPointerCapture?.(e.pointerId); };
+  const start = (e) => { y0 = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = "none"; e.target.setPointerCapture?.(e.pointerId); ctl.dragging = true; cover(); };
   const move = (e) => {
     if (y0 === null) return;
     dy = e.clientY - y0;
@@ -104,6 +123,7 @@ function dragToDismiss(panel, ctl) {
     if (y0 === null) return;
     const v = dy / Math.max(1, performance.now() - t0);
     y0 = null;
+    ctl.dragging = false; cover();
     panel.style.transition = "transform .45s cubic-bezier(.2,1.3,.4,1)";
     if (dy > 120 || v > 0.7) { buzz.soft(); panel.style.transform = ""; ctl.close(); }
     else panel.style.transform = "";
