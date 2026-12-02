@@ -41,6 +41,8 @@ export async function setSetting(key, value) { await db.kv.put({ key, value }); 
 
 // ---- first run --------------------------------------------------------------------------------------------------
 export async function ensureSeeded() {
+  // Ask for "persistent" storage so Android never clears the database to free up space (it only goes if the app is uninstalled).
+  try { await navigator.storage?.persist?.(); } catch { /* not supported: storage is still kept, just not guaranteed under pressure */ }
   if (await getSetting("seeded", false)) return false;
   await db.transaction("rw", db.categories, db.accounts, db.kv, async () => {
     if ((await db.categories.count()) === 0) {
