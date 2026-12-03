@@ -14,7 +14,7 @@ export async function render(view, ctx) {
   const [sum, plan, reps] = await Promise.all([monthSummary(month), monthPlan(refs.categories), db.recurring.orderBy("next").toArray()]);
   const expense = refs.categories.filter((c) => c.kind === "expense");
   const budgeted = expense.filter((c) => c.budget > 0);
-  const repCats = new Set(reps.filter((r) => r.active && r.amount <= 0).map((r) => r.categoryId));
+  const repCats = new Set(reps.filter((r) => r.active && r.amount <= 0 && !r.saved).map((r) => r.categoryId));
   const loose = expense.filter((c) => !c.budget && !repCats.has(c.id));
   const total = plan.total;
   const planned = new Set([...budgeted.map((c) => c.id), ...[...repCats]]);
@@ -24,7 +24,8 @@ export async function render(view, ctx) {
   const pace = isNow ? new Date().getDate() / days : 1;
   const R = 92;
   // this page is the spending plan, so only money going out: repeating income (salary) lives in Settings > Repeating
-  const repList = reps.filter((r) => r.amount < 0 || (!r.amount && refs.cat[r.categoryId]?.kind !== "income"));
+  // (repeating saves live there too: they aren't spending)
+  const repList = reps.filter((r) => !r.saved && (r.amount < 0 || (!r.amount && refs.cat[r.categoryId]?.kind !== "income")));
 
   view.innerHTML = `
   <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow title-long">Budgets &amp; recurring payments</h1></div>

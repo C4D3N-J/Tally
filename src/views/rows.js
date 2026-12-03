@@ -2,14 +2,28 @@
 import { esc, money, dayLabel, today } from "../fmt.js";
 import { icon } from "../ui.js";
 import { buzz } from "../fx.js";
+import { SAVE_LOOK } from "../db.js";
+
+/** How a transaction (or expected / repeating item) looks in a list: icon, colour, title, category line and amount.
+ *  A save shows the money set aside (it doesn't change the balance), in the savings colour. */
+export function txnLook(t, refs) {
+  if (t.saved || t.kind === "save") {
+    const out = (t.saved || 0) < 0;
+    return { emoji: SAVE_LOOK.emoji, color: SAVE_LOOK.color, title: t.payee || SAVE_LOOK.name, cat: out ? "Out of savings" : "Into savings",
+      amt: `<span class="row-amt save">${out ? "−" : ""}${money(Math.abs(t.saved || 0))}</span>` };
+  }
+  const c = refs.cat[t.categoryId];
+  return { emoji: c?.emoji || "•", color: c?.color || "#64748b", title: t.payee || c?.name || "Untitled", cat: c?.name || "Uncategorised",
+    amt: `<span class="row-amt ${t.amount > 0 ? "pos" : ""}">${money(t.amount, { sign: true })}</span>` };
+}
 
 /** opts.date: start the second line with the day it happened ("Today", "Yesterday", "Mon, 1 Dec"), for lists not grouped by day. */
 export function txnRow(t, refs, i = 0, opts = {}) {
-  const c = refs.cat[t.categoryId];
+  const L = txnLook(t, refs);
   const a = refs.acct[t.accountId];
-  const color = c?.color || "#64748b";
-  const title = t.payee || c?.name || "Untitled";
-  const sub = [opts.date ? dayLabel(t.date) : "", c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
+  const color = L.color;
+  const title = L.title;
+  const sub = [opts.date ? dayLabel(t.date) : "", L.cat, refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
   // only the first screenful rises in; animating hundreds of rows at once is what makes long lists stutter
   const later = t.date > today();   // future-dated: shown, but not in the balance until its day
   // t.projected: a repeating item expected that day, not a transaction yet. Tap to edit it (that makes it a real one),
@@ -18,9 +32,9 @@ export function txnRow(t, refs, i = 0, opts = {}) {
   return `<div class="row-wrap ${i >= 16 ? "no-rise" : ""} ${later ? "is-later" : ""}" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
     <div class="row-del" aria-hidden="true">${icon("trash")}</div>
     <button class="row" data-act="${act}" data-id="${t.id}">
-      <span class="row-ic" style="--c:${color}">${esc(c?.emoji || "•")}</span>
+      <span class="row-ic" style="--c:${color}">${esc(L.emoji)}</span>
       <span class="row-main"><b>${esc(title)}</b><small>${t.projected ? `<em class="sched">Expected</em> ` : later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
-      <span class="row-amt ${t.amount > 0 ? "pos" : ""}">${money(t.amount, { sign: true })}</span>
+      ${L.amt}
     </button>
   </div>`;
 }

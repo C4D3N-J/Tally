@@ -10,11 +10,11 @@ import { addPeriod, monthBounds, shiftMonth } from "./fmt.js";
 export function projectRecurring(reps, after, until) {
   const out = [];
   for (const r of reps) {
-    if (!r.active || !r.amount || !r.next) continue;
+    if (!r.active || !(r.amount || r.saved) || !r.next) continue;
     let d = r.next, guard = 0;
     while (d <= until && guard++ < 400) {
       if (d > after && !(r.skip || []).includes(d)) out.push({ id: `p${r.id}-${d}`, date: d, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId,
-        payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true });
+        payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true, ...(r.saved ? { kind: "save", saved: r.saved, amount: 0 } : {}) });
       d = addPeriod(d, r.every);
     }
   }
@@ -54,7 +54,7 @@ export function cashTimeline({ opening = 0, items = [], toMonth, fromMonth }) {
         const t = sorted[i++];
         day.items.push(t);
         bal += t.amount;
-        if (t.transfer) continue;
+        if (t.transfer || t.saved) continue;   // a save stays in your cash: amount 0, not income or spending
         if (t.amount > 0) day.income += t.amount; else day.spent -= t.amount;
       }
       day.end = bal;
@@ -95,14 +95,15 @@ export function lowestFrom(months, from) {
 export function summarizeMonth(m) {
   const { days } = monthBounds(m.key);
   const list = m.days.flatMap((d) => d.items);
-  let income = 0, spent = 0;
+  let income = 0, spent = 0, saved = 0;
   const byCat = {};
   const daily = new Array(days).fill(0);
   for (const t of list) {
+    if (t.saved || t.kind === "save") { saved += t.saved || 0; continue; }
     if (t.transfer) continue;
     if (t.amount > 0) income += t.amount;
     else { spent += -t.amount; daily[+t.date.slice(8) - 1] += -t.amount; }
     byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
   }
-  return { key: m.key, list, income, spent, net: income - spent, byCat, daily, days };
+  return { key: m.key, list, income, spent, net: income - spent, saved, byCat, daily, days };
 }

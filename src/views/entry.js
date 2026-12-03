@@ -1,7 +1,7 @@
 // The add / edit sheet: a big amount on its own calculator keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
-import { db, saveTxn, learnRule, skipOccurrence } from "../db.js";
-import { esc, money, today, dayLabel, currencySymbol, shortDate } from "../fmt.js";
+import { db, saveTxn, learnRule, skipOccurrence, SAVE_LOOK } from "../db.js";
+import { esc, money, today, dayLabel, currencySymbol, shortDate, addPeriod } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti, wobble } from "../fx.js";
@@ -18,8 +18,11 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const recent = await db.txns.orderBy("date").reverse().limit(300).toArray();
   const payees = [...new Set(recent.map((t) => t.payee).filter(Boolean))].slice(0, 60);
   const st = {
-    kind: pre ? (pre.amount > 0 ? "income" : "expense") : kind,
-    expr: pre ? fromCents(Math.abs(pre.amount)) : "",   // what's on the calculator, e.g. "12.5+8"
+    kind: pre ? (pre.saved ? "save" : pre.amount > 0 ? "income" : "expense") : kind,
+    expr: pre ? fromCents(Math.abs(pre.saved || pre.amount)) : "",   // what's on the calculator, e.g. "12.5+8"
+    // Save: money set aside out of your cash (it stays in the balance). "out" takes it back out of savings.
+    saveDir: pre?.saved < 0 ? "out" : "in",
+    saveRepeat: false,   // new saves only: also put this much away every month from here
     categoryId: pre?.categoryId ?? null,
     accountId: pre?.accountId ?? (refs.accounts.find((a) => !a.archived) || refs.accounts[0])?.id,
     date: pre?.date || today(),
@@ -42,10 +45,11 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
 
   const body = `
     <div class="entry-head">
-      <div class="seg seg-kind" role="tablist" aria-label="${txn ? "Edit" : "New"} transaction">
+      <div class="seg seg-kind seg-3" role="tablist" aria-label="${txn ? "Edit" : "New"} transaction">
         <i class="seg-blob"></i>
         <button role="tab" data-kind="expense">Expense</button>
         <button role="tab" data-kind="income">Income</button>
+        <button role="tab" data-kind="save">Save</button>
       </div>
       <button class="icon-btn" data-close aria-label="Close">${icon("x")}</button>
     </div>
@@ -63,6 +67,14 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       <label class="field date-field">${icon("cal")}<span class="date-label"></span><input type="date" name="date" value="${st.date}" max="2100-12-31"></label>
     </div>
     <div class="cats" role="radiogroup" aria-label="Category"></div>
+    <div class="save-opts" hidden>
+      <p class="save-why">${esc(SAVE_LOOK.emoji)} Marks part of your balance as savings. Your balance doesn't change.</p>
+      <div class="save-chips">
+        <button type="button" class="chip" data-dir="in">Put away</button>
+        <button type="button" class="chip" data-dir="out">Take out</button>
+        ${txn || expected ? "" : `<button type="button" class="chip" data-repeat>${icon("repeat")} Every month</button>`}
+      </div>
+    </div>
     ${refs.accounts.filter((a) => !a.archived).length > 1 ? `<div class="accts chips-scroll">${refs.accounts.filter((a) => !a.archived).map((a) => `<button class="chip" data-acct="${a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>` : ""}
     <label class="field note-field" ${st.note ? "" : "hidden"}>${icon("edit")}<input class="no-jelly" name="note" placeholder="Note (optional)" value="${esc(st.note)}" maxlength="140"></label>
     <div class="keypad">
@@ -101,10 +113,22 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const w = num.scrollWidth;
     if (room > 0 && w > room) num.style.fontSize = Math.max(14, Math.floor(parseFloat(getComputedStyle(num).fontSize) * room / w)) + "px";
   }
+  function paintSave() {
+    el.querySelectorAll("[data-dir]").forEach((b) => b.classList.toggle("on", b.dataset.dir === st.saveDir));
+    el.querySelector("[data-repeat]")?.classList.toggle("on", st.saveRepeat);
+    const rb = el.querySelector("[data-repeat]");
+    if (rb) rb.disabled = st.saveDir === "out";
+  }
   function paintKind() {
     segEl.dataset.on = st.kind;
     segEl.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-selected", b.dataset.kind === st.kind));
     el.querySelector(".amount").dataset.kind = st.kind;
+    const save = st.kind === "save";
+    el.querySelector(".cats").hidden = save;
+    el.querySelector(".save-opts").hidden = !save;
+    el.querySelector("[name=payee]").placeholder = save ? "What's it for? (optional)" : "What was it?";
+    paintSave();
+    if (save) { st.categoryId = null; return; }
     const cats = catsFor(st.kind);
     if (!cats.some((c) => c.id === st.categoryId)) st.categoryId = null;
     const other = cats.find(isOther), shown = cats.filter((c) => c !== other);
@@ -199,6 +223,12 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     el.querySelectorAll(".cat-pick").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
     sparksAt(b, b.style.getPropertyValue("--c"), 8);
   });
+  el.querySelector(".save-opts").addEventListener("click", (e) => {
+    const d = e.target.closest("[data-dir]"), r = e.target.closest("[data-repeat]");
+    if (d) { st.saveDir = d.dataset.dir; if (st.saveDir === "out") st.saveRepeat = false; buzz.soft(); pop(d); }
+    if (r && !r.disabled) { st.saveRepeat = !st.saveRepeat; buzz.soft(); pop(r); }
+    paintSave();
+  });
   el.querySelector(".accts")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-acct]");
     if (b) { st.accountId = +b.dataset.acct; paintAcct(); }
@@ -236,7 +266,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     paintSugg();
     st.payee = payeeIn.value;
     autoPayee = null;
-    if (st.picked) return;
+    if (st.picked || st.kind === "save") return;
     // Guess the category from what you've called this before
     const guess = categorise(st.payee, st.kind === "income" ? 1 : -1, rules, ctx.refs.categories);
     if (guess && guess !== st.categoryId) {
@@ -262,6 +292,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       if (st.expr && hasOp(st.expr)) toast(cents() <= 0 && evaluate(st.expr) !== null ? "The total needs to be above zero" : "That sum doesn't work out");
       return;
     }
+    if (st.kind === "save") return addSave(e.currentTarget);
     if (!st.categoryId) { shake(el.querySelector(".cats")); toast("Pick a category"); return; }
     const amount = st.kind === "income" ? cents() : -cents();
     // A new one in a repeating category, dated before the next payment is due: is it that payment (added now to set
@@ -285,6 +316,24 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     await s.close(true);
     ctx.refresh({ refs: true, flash: true });   // refs too: a repeating amount can change its budget
   });
+  // A save: amount 0, `saved` set, so the balance stays the same. "Every month" also adds a repeating save from next month.
+  async function addSave(btn) {
+    const saved = st.saveDir === "out" ? -cents() : cents();
+    const payee = st.payee.trim();
+    let recurringId = txn?.recurringId ?? expected?.recurringId;
+    if (expected) await skipOccurrence(expected.recurringId, expected.date);
+    if (!txn && !expected && st.saveRepeat) {
+      recurringId = await db.recurring.add({ payee: payee || SAVE_LOOK.name, kind: "save", amount: 0, saved, categoryId: null, accountId: st.accountId,
+        every: "month", next: addPeriod(st.date, "month"), active: 1 });
+    }
+    await saveTxn({ id: txn?.id, date: st.date, amount: 0, saved, accountId: st.accountId, payee, note: st.note, recurringId });
+    buzz.ok();
+    sparksAt(btn, SAVE_LOOK.color, 16);
+    await s.close(true);
+    ctx.refresh({ refs: true, flash: true });
+    if (st.saveRepeat) toast(`${money(saved, { whole: true })} to savings every month`);
+  }
+
   el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
     if (expected) {
       await skipOccurrence(expected.recurringId, expected.date);
@@ -293,7 +342,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       toast(`Skipped ${expected.payee || "it"} on ${shortDate(expected.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(expected.recurringId, expected.date, false); ctx.refresh({ flash: true }); } });
       return;
     }
-    const ok = await confirmSheet({ title: "Delete this?", body: `${st.payee || "This transaction"}, ${money(txn.amount)}`, yes: "Delete", danger: true, from: e.currentTarget });
+    const ok = await confirmSheet({ title: "Delete this?", body: `${st.payee || "This transaction"}, ${money(txn.saved || txn.amount)}`, yes: "Delete", danger: true, from: e.currentTarget });
     if (!ok) return;
     await db.txns.delete(txn.id);
     await s.close(true);

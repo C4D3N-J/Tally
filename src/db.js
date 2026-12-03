@@ -32,6 +32,13 @@ const DEFAULT_CATEGORIES = [
   ["Refunds", "↩️", "#84cc16", "income", 0],
 ];
 
+// ---- savings ------------------------------------------------------------------------------------------------------
+// A save is money you set aside without it leaving your cash: R2 000 of R8 066 marked as savings. It's stored as a
+// transaction with amount 0 (so balances, income and spending never change) and `saved` in cents: positive puts money
+// away, negative takes it back out. A repeating save is a recurring item with kind "save" and the same `saved` field.
+export const isSave = (t) => t?.kind === "save" || !!t?.saved;
+export const SAVE_LOOK = { emoji: "🐷", color: "#14b8a6", name: "Savings" };
+
 // ---- settings ---------------------------------------------------------------------------------------------------
 export async function getSetting(key, fallback) {
   const row = await db.kv.get(key);
@@ -92,10 +99,11 @@ export function txnsBetween(start, end) {
 export async function monthSummary(key) {
   const { start, end, days } = monthBounds(key);
   const list = await txnsBetween(start, end);
-  let income = 0, spent = 0;
+  let income = 0, spent = 0, saved = 0;
   const byCat = {};
   const daily = new Array(days).fill(0);
   for (const t of list) {
+    if (isSave(t)) { saved += t.saved || 0; continue; }
     if (t.transfer) continue;
     if (t.amount > 0) income += t.amount;
     else {
@@ -104,7 +112,7 @@ export async function monthSummary(key) {
     }
     byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
   }
-  return { key, list, income, spent, net: income - spent, byCat, daily, days };
+  return { key, list, income, spent, net: income - spent, saved, byCat, daily, days };
 }
 
 /** Balances as of today: opening + everything up to today. Future-dated (scheduled) transactions count on their day. */
@@ -112,13 +120,15 @@ export async function balances() {
   const accounts = await db.accounts.toArray();
   const t = today();
   const sums = {};
-  let scheduled = 0;
+  let scheduled = 0, saved = 0;
+  const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   await db.txns.each((x) => {
     if (x.date > t) { scheduled += x.amount; return; }
+    if (x.saved && live.has(x.accountId)) saved += x.saved;   // part of the balance, set aside as savings
     sums[x.accountId] = (sums[x.accountId] || 0) + x.amount;
   });
   const out = accounts.map((a) => ({ ...a, balance: (a.opening || 0) + (sums[a.id] || 0) }));
-  return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0), scheduled };
+  return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0), scheduled, saved };
 }
 
 /**
@@ -146,7 +156,9 @@ export async function saveTxn(t) {
     date: t.date || today(), amount: Math.round(t.amount), categoryId: t.categoryId ?? null, accountId: t.accountId,
     payee: (t.payee || "").trim(), note: (t.note || "").trim(), importHash: t.importHash || null,
     recurringId: t.recurringId || null, updatedAt: now,
+    kind: t.saved ? "save" : null, saved: t.saved ? Math.round(t.saved) : 0,   // a save: amount stays 0
   };
+  if (row.kind === "save") { row.amount = 0; row.categoryId = null; }
   if (t.id) { await db.txns.update(t.id, row); return t.id; }
   return db.txns.add({ ...row, createdAt: now });
 }
@@ -164,7 +176,7 @@ export async function learnRule(payee, categoryId) {
 export async function postDueRecurring() {
   const t = today();
   // amount 0 = a repeating category with no amount yet (it's taken from the first one you add): nothing to add
-  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active && !!r.amount).toArray();
+  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active && (!!r.amount || !!r.saved)).toArray();
   let n = 0;
   for (const r of due) {
     let next = r.next, guard = 0;
@@ -173,7 +185,7 @@ export async function postDueRecurring() {
       if ((r.skip || []).includes(next)) { next = addPeriod(next, r.every); continue; }   // skipped from Activity
       const have = await db.txns.where("date").equals(next).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
       if (have) { next = addPeriod(next, r.every); continue; }
-      await saveTxn({ date: next, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      await saveTxn({ date: next, amount: r.amount || 0, saved: r.saved || 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
       next = addPeriod(next, r.every);
       n++;
     }

@@ -1,5 +1,5 @@
-import { monthSummary, cashTimelineData } from "../db.js";
-import { esc, money, monthName, shiftMonth, thisMonth, today, shortDate } from "../fmt.js";
+import { monthSummary, cashTimelineData, balances } from "../db.js";
+import { esc, money, moneyShort, monthName, shiftMonth, thisMonth, today, shortDate } from "../fmt.js";
 import { donut, bars, paceLine, balanceLine, balanceScrub, drawIn } from "../charts.js";
 import { dailyBalances, summarizeMonth } from "../cash.js";
 import { icon, actions } from "../ui.js";
@@ -14,7 +14,7 @@ export async function render(view, ctx, sub) {
   const isNow = mode === "now", future = mode === "future";
   const months = [];
   for (let i = 5; i >= 0; i--) months.push(shiftMonth(month, -i));
-  const cash = await cashTimelineData(month);
+  const [cash, bal] = await Promise.all([cashTimelineData(month), balances()]);
   const tl = Object.fromEntries(cash.months.map((m) => [m.key, m]));
   // later months come from the timeline (scheduled + repeating). This month does too when it's the "month before" a
   // projected one, so the comparison is month vs whole month rather than vs the few days so far.
@@ -60,7 +60,9 @@ export async function render(view, ctx, sub) {
 
   const budget = refs.categories.filter((c) => c.kind === "expense").reduce((s, c) => s + (c.budget || 0), 0);
   const upTo = isNow ? td : sum.days;
-  const saveRate = sum.income ? Math.round((sum.net / sum.income) * 100) : null;
+  // "Saved": what you put into savings (save transactions), not income minus spending
+  const saveRate = sum.income && sum.saved > 0 ? Math.round((sum.saved / sum.income) * 100) : null;
+  const saveNote = isNow ? `${money(bal.saved, { whole: true })} in savings now` : saveRate !== null ? `${saveRate}% of income` : "&nbsp;";
   // This month so far vs. last month up to the same day, so early in the month isn't an unfair "98% less"
   const prevSoFar = isNow ? prev.daily.slice(0, upTo).reduce((a, b) => a + b, 0) : prev.spent;
   const delta = prevSoFar ? Math.round(((sum.spent - prevSoFar) / prevSoFar) * 100) : null;
@@ -107,8 +109,8 @@ export async function render(view, ctx, sub) {
   <div class="stat-grid">
     <div class="card stat tilt rise" style="--i:0"><small>${future ? `Projected spend` : isNow ? `Spent so far` : `Spent in ${esc(mShort)}`}</small><b data-n="${sum.spent}">${money(0, { whole: true })}</b>
       ${delta !== null ? `<span class="delta ${delta > 0 ? "neg" : "pos"}">${icon(delta > 0 ? "up" : "down")}${Math.abs(delta)}% vs ${esc(monthName(prev.key, "short"))}${isNow ? ` 1–${upTo}` : ""}</span>` : `<span class="delta">&nbsp;</span>`}</div>
-    <div class="card stat tilt rise" style="--i:1"><small>${future ? "Projected net" : isNow ? "Saved so far" : `Saved in ${esc(mShort)}`}</small><b data-n="${sum.net}" class="${sum.net < 0 ? "neg" : "pos"}">${money(0, { whole: true })}</b>
-      <span class="delta">${saveRate !== null ? `${saveRate}% of income` : "&nbsp;"}</span></div>
+    <div class="card stat tilt rise" style="--i:1"><small>${future ? "Projected saves" : isNow ? "Saved so far" : `Saved in ${esc(mShort)}`}</small><b data-n="${sum.saved}" class="${sum.saved < 0 ? "neg" : "save"}">${money(0, { whole: true })}</b>
+      <span class="delta">${saveNote}</span></div>
   </div>
 
   <section class="card donut-card rise" style="--i:2">
@@ -120,8 +122,7 @@ export async function render(view, ctx, sub) {
 
   <section class="card rise" style="--i:3">
     <div class="sec-head in-card"><h2>Pace</h2><small>${esc(mShort)}${future ? " · projected" : ""} · ${budget ? "vs. even budget spread" : "spend through the month"}</small></div>
-    ${paceLine(sum.daily, budget, { upTo })}
-    <div class="axis"><span>1</span><span>${Math.round(sum.days / 2)}</span><span>${sum.days}</span></div>
+    ${paceLine(sum.daily, budget, { upTo, monthKey: month })}
   </section>
 
   <section class="card rise" style="--i:4">
@@ -131,7 +132,7 @@ export async function render(view, ctx, sub) {
 
   <section class="card rise" style="--i:5">
     <div class="sec-head in-card"><h2>By weekday</h2><small>${esc(mShort)}${future ? " · projected" : ""}</small></div>
-    <div class="dow">${["M", "T", "W", "T", "F", "S", "S"].map((l, i) => `<div style="--v:${(dow[i] / dowMax).toFixed(3)}; --i:${i}"><i></i><small>${l}</small></div>`).join("")}</div>
+    <div class="dow">${["M", "T", "W", "T", "F", "S", "S"].map((l, i) => `<div style="--v:${(dow[i] / dowMax).toFixed(3)}; --i:${i}"><b class="${dow[i] ? "" : "nil"}">${dow[i] ? esc(moneyShort(dow[i])) : "–"}</b><i></i><small>${l}</small></div>`).join("")}</div>
   </section>
 
   ${topPayees.length ? `<section class="card rise" style="--i:6">

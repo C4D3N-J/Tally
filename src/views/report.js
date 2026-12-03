@@ -7,6 +7,7 @@ import { db, cashTimelineData } from "../db.js";
 import { esc, money, monthName, today, parseIso } from "../fmt.js";
 import { icon, actions } from "../ui.js";
 import { openEntry } from "./entry.js";
+import { txnLook } from "./rows.js";
 
 export async function render(view, ctx) {
   const { refs } = ctx;
@@ -110,11 +111,10 @@ function day(d, m, refs, t) {
 const dayName = (s) => parseIso(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 function item(x, refs) {
-  const c = refs.cat[x.categoryId];
-  const title = x.payee || c?.name || "Untitled";
-  const sub = [x.projected ? `<em class="sched">Expected</em>` : "", esc(c?.name || "Uncategorised"), x.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
-  const inner = `<span class="row-ic sm" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "•")}</span>
-    <span class="row-main"><b>${esc(title)}</b><small>${sub}</small></span>
-    <span class="row-amt ${x.amount > 0 ? "pos" : ""}">${money(x.amount, { sign: true })}</span>`;
+  const L = txnLook(x, refs);
+  const sub = [x.projected ? `<em class="sched">Expected</em>` : "", esc(L.cat), x.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
+  const inner = `<span class="row-ic sm" style="--c:${L.color}">${esc(L.emoji)}</span>
+    <span class="row-main"><b>${esc(L.title)}</b><small>${sub}</small></span>
+    ${L.amt}`;
   return `<button class="cr-item ${x.projected ? "is-proj" : ""}" data-act="${x.projected ? "expected" : "edit"}" data-id="${x.id}">${inner}</button>`;
 }

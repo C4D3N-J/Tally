@@ -85,3 +85,26 @@ test("summarizeMonth: a projected month's income, spending and categories come f
   assert.equal(s.daily[1], 30000);
   assert.equal(s.days, 31);
 });
+
+test("saves never move the balance or count as income/spending, but are summed as saved", () => {
+  const items = [
+    { id: 1, date: "2026-12-01", amount: 806600 },
+    { id: 2, date: "2026-12-02", amount: 0, kind: "save", saved: 200000 },
+    { id: 3, date: "2026-12-03", amount: -5500 },
+    { id: 4, date: "2026-12-04", amount: 0, kind: "save", saved: -50000 },
+  ];
+  const [m] = cashTimeline({ opening: 0, items, toMonth: "2026-12" });
+  assert.equal(m.end, 806600 - 5500);
+  assert.equal(m.income, 806600);
+  assert.equal(m.spent, 5500);
+  const s = summarizeMonth(m);
+  assert.equal(s.saved, 150000);
+  assert.equal(s.net, 806600 - 5500);
+  assert.equal(Object.keys(s.byCat).length, 1);
+});
+
+test("a repeating save is projected with its saved amount and no cash effect", () => {
+  const reps = [{ id: 9, active: 1, amount: 0, saved: 100000, kind: "save", every: "month", next: "2027-01-02", accountId: 1 }];
+  const out = projectRecurring(reps, "2026-12-03", "2027-02-28");
+  assert.deepEqual(out.map((x) => [x.date, x.amount, x.saved]), [["2027-01-02", 0, 100000], ["2027-02-02", 0, 100000]]);
+});

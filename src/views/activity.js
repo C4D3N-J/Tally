@@ -16,7 +16,7 @@ export async function render(view, ctx) {
     <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <div class="search rise" style="--i:0">${icon("search")}<input class="no-jelly" type="search" placeholder="Search everything" value="${esc(query)}" aria-label="Search"></div>
   <div class="chips-scroll filters rise" style="--i:1">
-    ${[["all", "All"], ["out", "Expense"], ["in", "Income"], ...refs.categories.map((c) => ["c" + c.id, c.emoji + " " + c.name])]
+    ${[["all", "All"], ["out", "Expense"], ["in", "Income"], ["save", "🐷 Savings"], ...refs.categories.map((c) => ["c" + c.id, c.emoji + " " + c.name])]
       .map(([k, l]) => `<button class="chip ${filter === k ? "on" : ""}" data-act="filter" data-f="${k}">${esc(l)}</button>`).join("")}
   </div>
   <div class="month-switch ${query ? "dim" : ""}">
@@ -36,7 +36,7 @@ export async function render(view, ctx) {
     if (query) {
       const q = query.toLowerCase();
       list = await db.txns.filter((t) => (t.payee || "").toLowerCase().includes(q) || (t.note || "").toLowerCase().includes(q)
-        || (refs.cat[t.categoryId]?.name || "").toLowerCase().includes(q) || String(Math.abs(t.amount) / 100).includes(q)).toArray();
+        || (refs.cat[t.categoryId]?.name || (t.saved ? "savings" : "")).toLowerCase().includes(q) || String(Math.abs(t.amount || t.saved || 0) / 100).includes(q)).toArray();
     } else {
       const { start, end } = monthBounds(month);
       // the month's transactions, plus repeating items still expected later this month (salary on the 23rd...)
@@ -46,11 +46,13 @@ export async function render(view, ctx) {
     shown = list;
     if (filter === "out") list = list.filter((t) => t.amount < 0);
     else if (filter === "in") list = list.filter((t) => t.amount > 0);
+    else if (filter === "save") list = list.filter((t) => !!t.saved);
     else if (filter.startsWith("c")) list = list.filter((t) => t.categoryId === +filter.slice(1));
     list.sort((a, b) => b.date.localeCompare(a.date) || (a.projected ? 0 : 1) - (b.projected ? 0 : 1) || b.id - a.id);
     const inc = list.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
     const out = list.filter((t) => t.amount < 0).reduce((s, t) => s - t.amount, 0);
-    totalsEl.innerHTML = `<span>${list.length} item${list.length === 1 ? "" : "s"}</span><span class="pos">+${money(inc, { whole: true })}</span><span>−${money(out, { whole: true })}</span>`;
+    const sav = list.reduce((s, t) => s + (t.saved || 0), 0);
+    totalsEl.innerHTML = `<span>${list.length} item${list.length === 1 ? "" : "s"}</span><span class="pos">+${money(inc, { whole: true })}</span><span>−${money(out, { whole: true })}</span>${sav ? `<span class="save">🐷 ${money(sav, { whole: true })}</span>` : ""}`;
     listEl.innerHTML = list.length ? groupedRows(list.slice(0, 600), refs) : `<div class="empty-big">${icon("search")}<p>${query ? "Nothing matches that." : "Nothing here yet."}</p></div>`;
   }
   await paint();

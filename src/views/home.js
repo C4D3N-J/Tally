@@ -3,7 +3,7 @@ import { esc, money, monthName, thisMonth, monthBounds, today, daysUntil, shortD
 import { ring, drawIn } from "../charts.js";
 import { icon, actions } from "../ui.js";
 import { countUp, confetti } from "../fx.js";
-import { txnRow, swipeRows } from "./rows.js";
+import { txnRow, swipeRows, txnLook } from "./rows.js";
 import { openEntry } from "./entry.js";
 import { deleteWithUndo } from "./activity.js";
 
@@ -71,7 +71,7 @@ export async function render(view, ctx) {
     <div class="hero-stats">
       <div><small>${icon("down", "pos")} In</small><b class="pos">${money(monthIn, { whole: true })}</b>${monthIn > inSoFar ? `<small class="hero-so">${money(inSoFar, { whole: true })} so far</small>` : ""}</div>
       <div><small>${icon("up")} Out</small><b>${money(monthOut, { whole: true })}</b>${monthOut > outSoFar ? `<small class="hero-so">${money(outSoFar, { whole: true })} so far</small>` : ""}</div>
-      <button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b class="${bal.total < 0 ? "neg" : ""}">${money(bal.total, { whole: true })}</b><small class="hero-so">right now</small></button>
+      <button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b class="${bal.total < 0 ? "neg" : ""}">${money(bal.total, { whole: true })}</b><small class="hero-so ${bal.saved ? "save" : ""}">${bal.saved ? `${money(bal.saved, { whole: true })} in savings` : "right now"}</small></button>
     </div>
   </section>
 
@@ -92,10 +92,10 @@ export async function render(view, ctx) {
   <section class="rise" style="--i:2">
     <div class="sec-head"><h2>Coming up</h2><button class="link" data-act="recurring">Manage ${icon("right")}</button></div>
     <div class="card list-card">
-      ${next.map((r) => { const c = refs.cat[r.categoryId]; const d = daysUntil(r.next); return `
-        <div class="up-row"><span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
-        <span class="row-main"><b>${esc(r.payee)}</b><small>${d <= 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days · ${esc(shortDate(r.next))}`}</small></span>
-        <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span></div>`; }).join("")}
+      ${next.map((r) => { const c = refs.cat[r.categoryId]; const d = daysUntil(r.next); const L = r.saved ? txnLook(r, refs) : null; return `
+        <div class="up-row"><span class="row-ic" style="--c:${L ? L.color : c?.color || "#64748b"}">${esc(L ? L.emoji : c?.emoji || "↻")}</span>
+        <span class="row-main"><b>${esc(r.payee || L?.title || "")}</b><small>${d <= 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days · ${esc(shortDate(r.next))}`}${L ? " · " + esc(L.cat) : ""}</small></span>
+        ${L ? L.amt : `<span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span>`}</div>`; }).join("")}
     </div>
   </section>` : ""}
 

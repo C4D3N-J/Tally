@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { db, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
+import { db, SAVE_LOOK, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
 import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol } from "../fmt.js";
 import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
 import { buzz, sparksAt, confetti, pop } from "../fx.js";
@@ -213,15 +213,15 @@ function editAccount(ctx, a, from) {
 async function renderRecurring(view, ctx) {
   const list = await db.recurring.orderBy("next").toArray();
   const { refs } = ctx;
-  const monthly = list.filter((r) => r.active).reduce((s, r) => s + r.amount * ({ week: 52 / 12, fortnight: 26 / 12, month: 1, year: 1 / 12 }[r.every] || 1), 0);
+  const monthly = list.filter((r) => r.active).reduce((s, r) => s + (r.amount || 0) * ({ week: 52 / 12, fortnight: 26 / 12, month: 1, year: 1 / 12 }[r.every] || 1), 0);
   view.innerHTML = subHeader("Repeating") + `
     <section class="card hero tilt rim rise" style="--i:0"><div class="hero-glow"></div><small class="eyebrow">Each month, on average</small>
       <div class="hero-num ${monthly < 0 ? "" : "pos"}">${money(Math.round(monthly), { sign: true })}</div>
       <div class="hero-sub"><span>Added for you automatically when they come due</span></div></section>
-    <div class="card list-card">${list.length ? list.map((r, i) => { const c = refs.cat[r.categoryId]; return `<button class="up-row rise ${r.active ? "" : "off"}" style="--i:${i + 1}" data-act="edit" data-id="${r.id}">
+    <div class="card list-card">${list.length ? list.map((r, i) => { const c = r.saved ? SAVE_LOOK : refs.cat[r.categoryId]; return `<button class="up-row rise ${r.active ? "" : "off"}" style="--i:${i + 1}" data-act="edit" data-id="${r.id}">
       <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
       <span class="row-main"><b>${esc(r.payee)}</b><small>Every ${esc(r.every)} · next ${esc(shortDate(r.next))}${r.active ? "" : " · paused"}</small></span>
-      <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span></button>`; }).join("") : `<p class="empty-line">Rent, subscriptions, pay day: add them once and Tally fills them in.</p>`}</div>`;
+      ${r.saved ? `<span class="row-amt save">${r.saved < 0 ? "−" : ""}${money(Math.abs(r.saved))}</span>` : `<span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from next one</small>`}</span>`}</button>`; }).join("") : `<p class="empty-line">Rent, subscriptions, pay day: add them once and Tally fills them in.</p>`}</div>`;
   actions(view, {
     back: () => history.back(),
     new: (el) => editRecurring(ctx, null, el),
@@ -231,11 +231,11 @@ async function renderRecurring(view, ctx) {
 
 export function editRecurring(ctx, r, from) {
   const { refs } = ctx;
-  const st = { payee: r?.payee || "", kind: r && r.amount > 0 ? "income" : "expense", amount: r ? Math.abs(r.amount) / 100 : "", categoryId: r?.categoryId || null,
+  const st = { payee: r?.payee || "", kind: r?.saved ? "save" : r && r.amount > 0 ? "income" : "expense", amount: r ? Math.abs(r.amount || r.saved || 0) / 100 : "", categoryId: r?.categoryId || null,
     accountId: r?.accountId || refs.accounts[0]?.id, every: r?.every || "month", next: r?.next || today(), active: r ? r.active : 1 };
-  const catChips = () => refs.categories.filter((c) => c.kind === st.kind).map((c) => `<button type="button" class="chip ${c.id === st.categoryId ? "on" : ""}" data-cat="${c.id}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("");
+  const catChips = () => st.kind === "save" ? "" : refs.categories.filter((c) => c.kind === st.kind).map((c) => `<button type="button" class="chip ${c.id === st.categoryId ? "on" : ""}" data-cat="${c.id}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("");
   const s = sheet(`
-    <div class="seg seg-sm seg-k" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Bill</button><button data-k="income">Income</button></div>
+    <div class="seg seg-sm seg-k seg-3" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Bill</button><button data-k="income">Income</button><button data-k="save">Save</button></div>
     <label class="field">${icon("tag")}<input class="no-jelly" name="payee" placeholder="Name, e.g. Netflix" value="${esc(st.payee)}" maxlength="60"></label>
     <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="amount" inputmode="decimal" placeholder="Amount" value="${st.amount}"></label>
     <div class="chips-scroll every">${["week", "fortnight", "month", "year"].map((e) => `<button type="button" class="chip ${e === st.every ? "on" : ""}" data-every="${e}">Every ${e}</button>`).join("")}</div>
@@ -254,8 +254,12 @@ export function editRecurring(ctx, r, from) {
       const payee = el.querySelector("[name=payee]").value.trim();
       const amt = Math.round(parseFloat(el.querySelector("[name=amount]").value.replace(/[^\d.]/g, "")) * 100);
       const next = el.querySelector("[name=next]").value || today();
-      if (!payee || !amt) { toast("Give it a name and an amount"); return; }
-      const row = { payee, amount: st.kind === "income" ? amt : -amt, categoryId: st.categoryId, accountId: st.accountId, every: st.every, next, active: st.active };
+      const name = payee || (st.kind === "save" ? SAVE_LOOK.name : "");
+      if (!name || !amt) { toast("Give it a name and an amount"); return; }
+      // a repeating save puts money aside on each date without touching the balance
+      const row = st.kind === "save"
+        ? { payee: name, kind: "save", amount: 0, saved: amt, categoryId: null, accountId: st.accountId, every: st.every, next, active: st.active }
+        : { payee: name, kind: null, saved: 0, amount: st.kind === "income" ? amt : -amt, categoryId: st.categoryId, accountId: st.accountId, every: st.every, next, active: st.active };
       if (r) await db.recurring.update(r.id, row); else await db.recurring.add(row);
       const { postDueRecurring } = await import("../db.js");
       const n = await postDueRecurring();

@@ -39,30 +39,72 @@ export function bars(data, { h = 170 } = {}) {
         <i class="bar bar-out" style="--v:${(d.spent / max).toFixed(3)}" title="${esc(moneyShort(d.spent))}"></i>
       </div>
       <span class="bar-label">${esc(d.label)}</span>
+      <span class="bar-vals"><b class="${d.income ? "pos" : "nil"}">${d.income ? esc(moneyShort(d.income)) : "–"}</b><b class="${d.spent ? "out" : "nil"}">${d.spent ? esc(moneyShort(d.spent)) : "–"}</b></span>
     </div>`).join("")}</div>`;
 }
 
-/** Cumulative spend through the month vs an even pace to the budget. daily: cents per day. */
-export function paceLine(daily, budget, { w = 340, h = 150, upTo = daily.length } = {}) {
+/** Cumulative spend through the month vs an even pace to the budget. daily: cents per day. Drawn like the balance
+ *  chart: labelled gridlines, value tags (spent so far, where an even pace would be, the budget), day ticks, and a
+ *  strip you can drag along to read any day (balanceScrub). */
+export function paceLine(daily, budget, { w = 340, h = 170, upTo = daily.length, monthKey = "" } = {}) {
   const days = daily.length;
   const cum = [];
   daily.reduce((s, v, i) => { s += v; if (i < upTo) cum.push(s); return s; }, 0);
-  const max = Math.max(1, budget, ...cum) * 1.08;
-  const X = (i) => (i / (days - 1)) * (w - 8) + 4;
-  const Y = (v) => h - 6 - (v / max) * (h - 16);
+  const step = niceStep(Math.max(1, budget, ...cum) / 3);
+  const hi = Math.ceil((Math.max(1, budget, ...cum) * 1.02) / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= hi + 1; v += step) ticks.push(v);
+  const top = 14, bot = 6;
+  const X = (i) => (i / Math.max(1, days - 1)) * (w - 8) + 4;
+  const Y = (v) => h - bot - (v / (hi || 1)) * (h - top - bot);
+  const px = (i) => (X(i) / w) * 100, py = (v) => (Y(v) / h) * 100;
   const pts = cum.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
   const line = pts.length ? "M" + pts.join(" L") : "";
   const area = pts.length ? `M${X(0)},${h} L${pts.join(" L")} L${X(cum.length - 1).toFixed(1)},${h} Z` : "";
-  const last = cum.length ? { x: X(cum.length - 1), y: Y(cum[cum.length - 1]) } : null;
-  return `<svg class="pace" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <defs><linearGradient id="paceFill" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0" stop-color="var(--accent)" stop-opacity=".45"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
-    ${budget ? `<line class="pace-budget" x1="${X(0)}" y1="${Y(0)}" x2="${X(days - 1)}" y2="${Y(budget)}"/>
-      <line class="pace-cap" x1="0" x2="${w}" y1="${Y(budget)}" y2="${Y(budget)}"/>` : ""}
-    <path class="pace-area" d="${area}" fill="url(#paceFill)"/>
-    <path class="pace-line" d="${line}" pathLength="1"/>
-    ${last ? `<circle class="pace-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4.5"/>` : ""}
-  </svg>`;
+  const li = cum.length - 1;
+  const last = cum.length ? { x: X(li), y: Y(cum[li]) } : null;
+  const even = (i) => (budget * i) / Math.max(1, days - 1);
+
+  // tags, most important first; one that would overlap one already placed is dropped
+  const tags = [];
+  if (cum.length) tags.push({ x: px(li), y: py(cum[li]), text: money0(cum[li]), cls: budget && cum[li] > even(li) ? "neg" : "now" });
+  if (budget && cum.length && li < days - 1) tags.push({ x: px(li), y: py(even(li)), text: "Pace " + money0(even(li)), cls: "pace", below: true });
+  if (budget) tags.push({ x: 100, y: py(budget), text: "Budget " + money0(budget), cls: "cap" });
+  const placed = [];
+  for (const t of tags) {
+    const wPct = (t.text.length * 6.8 + 12) / 2.75;
+    const above = !t.below && t.y > 18;
+    const ty = above ? t.y - 9 : t.y + 9;
+    const anchor = t.x < wPct / 2 + 1 ? "l" : t.x > 100 - wPct / 2 - 1 ? "r" : "c";
+    const x0 = anchor === "l" ? t.x - 1 : anchor === "r" ? t.x - wPct + 1 : t.x - wPct / 2;
+    const box = { x0, x1: x0 + wPct, y0: ty - 5.5, y1: ty + 5.5 };
+    if (placed.some((p) => box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0)) continue;
+    placed.push({ ...box, t, ty, anchor });
+  }
+  const dticks = [];
+  for (let d = 1; d <= days; d += 7) dticks.push(d);
+  if (days - dticks.at(-1) >= 3) dticks.push(days);
+
+  const data = esc(JSON.stringify({ vals: cum, days, start: 0, upTo: cum.length, monthKey, mode: "pace", budget, ys: cum.map((v) => +(Y(v) / h).toFixed(4)) }));
+  return `<div class="bal-chart pace-chart" data-bal="${data}">
+    <div class="bal-plot">
+      <svg class="pace" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <defs><linearGradient id="paceFill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="var(--accent)" stop-opacity=".45"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+        ${ticks.map((v) => `<line class="bal-grid${v === 0 ? " zero" : ""}" x1="0" x2="${w}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`).join("")}
+        ${budget ? `<line class="pace-budget" x1="${X(0)}" y1="${Y(0)}" x2="${X(days - 1)}" y2="${Y(budget)}"/>
+          <line class="pace-cap" x1="0" x2="${w}" y1="${Y(budget)}" y2="${Y(budget)}"/>` : ""}
+        <path class="pace-area" d="${area}" fill="url(#paceFill)"/>
+        <path class="pace-line" d="${line}" pathLength="1"/>
+        ${last ? `<circle class="pace-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4.5"/>` : ""}
+      </svg>
+      <div class="bal-tags">${placed.map((p) => `<span class="bal-tag ${p.anchor} ${p.t.cls}" style="left:${p.t.x.toFixed(2)}%;top:${p.ty.toFixed(2)}%">${esc(p.t.text)}</span>`).join("")}</div>
+      <div class="bal-scrub" aria-hidden="true"><i class="bal-guide"></i><i class="bal-knob"></i><span class="bal-tip"><b></b><small></small></span></div>
+    </div>
+    <div class="bal-y">${ticks.map((v) => `<span style="top:${py(v).toFixed(2)}%">${moneyShort(v)}</span>`).join("")}</div>
+    <div class="bal-x">${dticks.map((d) => `<span style="left:${px(d - 1).toFixed(2)}%">${d}</span>`).join("")}</div>
+    ${cum.length ? `<p class="bal-hint">Drag along the chart to see any day</p>` : ""}
+  </div>`;
 }
 
 /** Running balance through a month: a solid line for the days that have happened, dashed for what's expected.
@@ -160,9 +202,13 @@ const money0 = (c) => money(c, { whole: true });
 
 /** Drag (or tap) along a balance chart to read the balance and that day's change. One small layer, moved with transform. */
 export function balanceScrub(root) {
-  const el = root.querySelector(".bal-chart");
-  if (!el) return;
-  const { vals, start, upTo, monthKey, ys } = JSON.parse(el.dataset.bal);
+  root.querySelectorAll(".bal-chart").forEach(scrubOne);
+}
+// mode "pace": vals is spend so far (cumulative) and may stop before the month does (`days` long in all)
+function scrubOne(el) {
+  const { vals, start, upTo, monthKey, ys, mode, budget } = JSON.parse(el.dataset.bal);
+  const days = JSON.parse(el.dataset.bal).days || vals.length;
+  if (!vals.length) return;
   const plot = el.querySelector(".bal-plot"), scrub = el.querySelector(".bal-scrub");
   const guide = scrub.querySelector(".bal-guide"), knob = scrub.querySelector(".bal-knob"), tip = scrub.querySelector(".bal-tip");
   const vb = plot.querySelector("svg").viewBox.baseVal;
@@ -171,18 +217,25 @@ export function balanceScrub(root) {
   const show = (e) => {
     const r = plot.getBoundingClientRect();
     const f = Math.max(0, Math.min(1, (e.clientX - r.left - (4 / vb.width) * r.width) / (r.width * (1 - 8 / vb.width))));
-    const i = Math.round(f * (vals.length - 1));
+    const i = Math.min(vals.length - 1, Math.round(f * (days - 1)));
     if (i === day) return;
     day = i;
-    const x = ((i / Math.max(1, vals.length - 1)) * (vb.width - 8) + 4) / vb.width * r.width;
+    const x = ((i / Math.max(1, days - 1)) * (vb.width - 8) + 4) / vb.width * r.width;
     const y = ys[i] * r.height;
     guide.style.transform = `translateX(${x.toFixed(1)}px)`;
     knob.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     const d = vals[i] - (i ? vals[i - 1] : start);
     const date = y0 ? new Date(y0, m0 - 1, i + 1).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : `Day ${i + 1}`;
     tip.querySelector("b").textContent = money0(vals[i]);
-    tip.querySelector("b").className = vals[i] < 0 ? "neg" : "";
-    tip.querySelector("small").textContent = `${date}${i >= upTo ? " · expected" : ""}${d ? ` · ${d > 0 ? "+" : "−"}${money0(Math.abs(d))}` : ""}`;
+    if (mode === "pace") {
+      const pace = budget ? Math.round((budget * i) / Math.max(1, days - 1)) : 0;
+      tip.querySelector("b").textContent = `${money0(vals[i])} spent`;
+      tip.querySelector("b").className = budget && vals[i] > pace ? "neg" : "";
+      tip.querySelector("small").textContent = `${date}${d ? ` · +${money0(d)} that day` : ""}${budget ? ` · pace ${money0(pace)}` : ""}`;
+    } else {
+      tip.querySelector("b").className = vals[i] < 0 ? "neg" : "";
+      tip.querySelector("small").textContent = `${date}${i >= upTo ? " · expected" : ""}${d ? ` · ${d > 0 ? "+" : "−"}${money0(Math.abs(d))}` : ""}`;
+    }
     const tw = tip.offsetWidth;
     tip.style.transform = `translateX(${Math.max(0, Math.min(r.width - tw, x - tw / 2)).toFixed(1)}px)`;
   };
