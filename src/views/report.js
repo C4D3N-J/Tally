@@ -78,6 +78,7 @@ export async function render(view, ctx) {
   actions(view, {
     back: () => history.back(),
     today: () => jump(true),
+    expected: (el) => { const x = months.flatMap((m) => m.days.flatMap((d) => d.items)).find((i) => i.id === el.dataset.id); if (x) openEntry(ctx, { expected: x, from: el }); },
     edit: async (el) => { const txn = await db.txns.get(+el.dataset.id); if (txn) openEntry(ctx, { txn, from: el }); },
   });
 }
@@ -113,5 +114,5 @@ function item(x, refs) {
   const inner = `<span class="row-ic sm" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "•")}</span>
     <span class="row-main"><b>${esc(title)}</b><small>${sub}</small></span>
     <span class="row-amt ${x.amount > 0 ? "pos" : ""}">${money(x.amount, { sign: true })}</span>`;
-  return x.projected ? `<div class="cr-item is-proj">${inner}</div>` : `<button class="cr-item" data-act="edit" data-id="${x.id}">${inner}</button>`;
+  return `<button class="cr-item ${x.projected ? "is-proj" : ""}" data-act="${x.projected ? "expected" : "edit"}" data-id="${x.id}">${inner}</button>`;
 }

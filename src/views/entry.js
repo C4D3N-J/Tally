@@ -1,6 +1,6 @@
 // The add / edit sheet: a big amount on its own calculator keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
-import { db, saveTxn, learnRule } from "../db.js";
+import { db, saveTxn, learnRule, skipOccurrence } from "../db.js";
 import { esc, money, today, dayLabel, currencySymbol, shortDate } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
@@ -8,20 +8,24 @@ import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
 import { editCategory, noteRepeatPaid, linkedRepeat } from "./category.js";
 import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
-export async function openEntry(ctx, { txn = null, from = null, kind = "expense" } = {}) {
+// `expected`: a repeating item expected on a future day (from Activity). It opens filled in; saving makes it a real
+// transaction (on whatever date you leave it) and skips that expected one, so it's never counted twice. The trash
+// button skips it.
+export async function openEntry(ctx, { txn = null, from = null, kind = "expense", expected = null } = {}) {
+  const pre = txn || expected;
   const { refs } = ctx;
   const rules = await db.rules.toArray();
   const recent = await db.txns.orderBy("date").reverse().limit(300).toArray();
   const payees = [...new Set(recent.map((t) => t.payee).filter(Boolean))].slice(0, 60);
   const st = {
-    kind: txn ? (txn.amount > 0 ? "income" : "expense") : kind,
-    expr: txn ? fromCents(Math.abs(txn.amount)) : "",   // what's on the calculator, e.g. "12.5+8"
-    categoryId: txn?.categoryId ?? null,
-    accountId: txn?.accountId ?? (refs.accounts.find((a) => !a.archived) || refs.accounts[0])?.id,
-    date: txn?.date || today(),
-    payee: txn?.payee || "",
+    kind: pre ? (pre.amount > 0 ? "income" : "expense") : kind,
+    expr: pre ? fromCents(Math.abs(pre.amount)) : "",   // what's on the calculator, e.g. "12.5+8"
+    categoryId: pre?.categoryId ?? null,
+    accountId: pre?.accountId ?? (refs.accounts.find((a) => !a.archived) || refs.accounts[0])?.id,
+    date: pre?.date || today(),
+    payee: pre?.payee || "",
     note: txn?.note || "",
-    picked: !!txn,
+    picked: !!pre,
   };
 
   const cents = () => evaluate(st.expr) ?? 0;
@@ -59,8 +63,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       ${["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", ".", "0", "=", "+"].map((k) => `<button class="key no-buzz ${"÷×−+".includes(k) ? "key-op" : k === "=" ? "key-eq" : ""}" data-key="${k}" aria-label="${{ "÷": "divide", "×": "times", "−": "minus", "+": "plus", "=": "equals" }[k] || k}">${k}</button>`).join("")}
     </div>
     <div class="entry-actions">
-      ${txn ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}
-      <button class="btn btn-primary btn-big grow" data-save>${txn ? "Save changes" : "Add"}</button>
+      ${txn || expected ? `<button class="btn btn-danger-quiet" data-del aria-label="${expected ? "Skip this one" : "Delete"}">${icon("trash")}</button>` : ""}
+      <button class="btn btn-primary btn-big grow" data-save>${txn ? "Save changes" : expected ? "Save" : "Add"}</button>
     </div>`;
 
   // no title bar: the Expense/Income switch and the close button share the top row, so the whole sheet fits a phone
@@ -244,13 +248,14 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     // its amount) or a separate one paid today? Guessing wrong either counts money that hasn't gone yet or skips a
     // payment, so ask.
     let advance = true;
-    const rep = !txn && st.categoryId ? await linkedRepeat(st.categoryId) : null;
+    const rep = !txn && !expected && st.categoryId ? await linkedRepeat(st.categoryId) : null;
     if (rep?.active && st.date < rep.next) {
       const pick = await whichPayment(rep, st.date, amount, e.currentTarget);
       if (!pick) return;
       if (pick === "due") { st.date = rep.next; paintDate(); } else advance = false;
     }
-    await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId, importHash: txn?.importHash });
+    if (expected) { advance = false; await skipOccurrence(expected.recurringId, expected.date); }   // it's real now: don't expect it as well
+    await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId ?? expected?.recurringId, importHash: txn?.importHash });
     if (st.payee) await learnRule(st.payee, st.categoryId);
     await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn, advance });
     buzz.ok();
@@ -261,6 +266,13 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     ctx.refresh({ refs: true, flash: true });   // refs too: a repeating amount can change its budget
   });
   el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
+    if (expected) {
+      await skipOccurrence(expected.recurringId, expected.date);
+      await s.close(true);
+      ctx.refresh();
+      toast(`Skipped ${expected.payee || "it"} on ${shortDate(expected.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(expected.recurringId, expected.date, false); ctx.refresh({ flash: true }); } });
+      return;
+    }
     const ok = await confirmSheet({ title: "Delete this?", body: `${st.payee || "This transaction"}, ${money(txn.amount)}`, yes: "Delete", danger: true, from: e.currentTarget });
     if (!ok) return;
     await db.txns.delete(txn.id);

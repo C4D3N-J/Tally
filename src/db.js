@@ -168,6 +168,7 @@ export async function postDueRecurring() {
     let next = r.next, guard = 0;
     while (next <= t && guard++ < 60) {
       // already there (e.g. added ahead as "the 23 Jan one" and the schedule was moved back afterwards): don't add it twice
+      if ((r.skip || []).includes(next)) { next = addPeriod(next, r.every); continue; }   // skipped from Activity
       const have = await db.txns.where("date").equals(next).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
       if (have) { next = addPeriod(next, r.every); continue; }
       await saveTxn({ date: next, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
@@ -179,9 +180,30 @@ export async function postDueRecurring() {
   return n;
 }
 
+/** Repeating items expected between start and end (after today only), not yet there as a transaction. For Activity. */
+export async function expectedBetween(start, end) {
+  const { projectRecurring, dropPosted } = await import("./cash.js");
+  const [reps, accounts, txns] = await Promise.all([db.recurring.toArray(), db.accounts.toArray(), txnsBetween(start, end)]);
+  const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
+  return dropPosted(projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), end).filter((x) => x.date >= start), txns);
+}
+
+/** Skip (or un-skip) one expected date of a repeating item. Past dates are dropped from the list as it's saved. */
+export async function skipOccurrence(recurringId, date, skip = true) {
+  const r = await db.recurring.get(recurringId);
+  if (!r) return;
+  const set = new Set((r.skip || []).filter((d) => d >= today()));
+  if (skip) set.add(date); else set.delete(date);
+  await db.recurring.update(r.id, { skip: [...set].sort() });
+}
+
 /** What's coming: the next of each repeating payment, plus anything you've added with a future date. */
 export async function upcoming(limit = 5) {
-  const reps = await db.recurring.orderBy("next").filter((r) => r.active).toArray();
+  const reps = (await db.recurring.orderBy("next").filter((r) => r.active).toArray()).map((r) => {
+    let next = r.next, guard = 0;
+    while ((r.skip || []).includes(next) && guard++ < 60) next = addPeriod(next, r.every);   // a skipped one isn't coming
+    return { ...r, next };
+  });
   const later = (await db.txns.where("date").above(today()).toArray()).map((t) => ({ ...t, next: t.date, scheduled: true }));
   return [...reps, ...later].sort((a, b) => a.next.localeCompare(b.next)).slice(0, limit);
 }

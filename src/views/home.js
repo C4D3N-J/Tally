@@ -124,7 +124,7 @@ export async function render(view, ctx) {
     },
   });
   const rows = view.querySelector(".rows");
-  if (rows) swipeRows(rows, (id, w) => deleteWithUndo(ctx, id, w));
+  if (rows) swipeRows(rows, (id, w) => deleteWithUndo(ctx, +id, w));
 }
 
 function emptyState() {

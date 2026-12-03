@@ -137,7 +137,9 @@ function show(routeFull, dir, opts) {
 }
 async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   const latest = (await db.txns.orderBy("date").last())?.date?.slice(0, 7);
-  ctx.lastMonth = latest && latest > thisMonth() ? latest : thisMonth();
+  // you can always look one month ahead (repeating items expected then show in Activity), or further if something's scheduled
+  const ahead = shiftMonth(thisMonth(), 1);
+  ctx.lastMonth = latest && latest > ahead ? latest : ahead;
   const [route, sub] = routeFull.split("/");
   const mod = await (views[route] || views.home)();
   const old = document.getElementById("view");

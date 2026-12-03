@@ -11,11 +11,14 @@ export function txnRow(t, refs, i = 0) {
   const sub = [c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
   // only the first screenful rises in; animating hundreds of rows at once is what makes long lists stutter
   const later = t.date > today();   // future-dated: shown, but not in the balance until its day
+  // t.projected: a repeating item expected that day, not a transaction yet. Tap to edit it (that makes it a real one),
+  // swipe to skip it.
+  const act = t.projected ? "expected" : "edit";
   return `<div class="row-wrap ${i >= 16 ? "no-rise" : ""} ${later ? "is-later" : ""}" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
     <div class="row-del" aria-hidden="true">${icon("trash")}</div>
-    <button class="row" data-act="edit" data-id="${t.id}">
+    <button class="row" data-act="${act}" data-id="${t.id}">
       <span class="row-ic" style="--c:${color}">${esc(c?.emoji || "•")}</span>
-      <span class="row-main"><b>${esc(title)}</b><small>${later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
+      <span class="row-main"><b>${esc(title)}</b><small>${t.projected ? `<em class="sched">Expected</em> ` : later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
       <span class="row-amt ${t.amount > 0 ? "pos" : ""}">${money(t.amount, { sign: true })}</span>
     </button>
   </div>`;
@@ -32,7 +35,7 @@ export function groupedRows(list, refs) {
   }).join("");
 }
 
-/** Swipe-to-delete on .row-wrap children of host. onDelete(id, wrapEl) is called once the row has flown away. */
+/** Swipe-to-delete on .row-wrap children of host. onDelete(id as a string, wrapEl) is called once the row has flown away. */
 export function swipeRows(host, onDelete) {
   let el = null, x0 = 0, y0 = 0, dx = 0, locked = null, armed = false;
   host.addEventListener("pointerdown", (e) => {
@@ -70,7 +73,7 @@ export function swipeRows(host, onDelete) {
       buzz.thud();
       w.style.setProperty("--dx", -w.offsetWidth * 1.1 + "px");
       w.classList.add("gone");
-      setTimeout(() => onDelete(+w.dataset.id, w), 260);
+      setTimeout(() => onDelete(w.dataset.id, w), 260);   // the id as written: "p…" for an expected item
     } else w.style.setProperty("--dx", "0px");
   };
   host.addEventListener("pointerup", end);

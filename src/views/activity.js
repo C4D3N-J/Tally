@@ -1,5 +1,5 @@
-import { db, txnsBetween } from "../db.js";
-import { esc, money, monthName, monthBounds, thisMonth } from "../fmt.js";
+import { db, txnsBetween, expectedBetween, skipOccurrence } from "../db.js";
+import { esc, money, monthName, monthBounds, thisMonth, shortDate } from "../fmt.js";
 import { icon, actions, toast } from "../ui.js";
 import { groupedRows, swipeRows } from "./rows.js";
 import { openEntry } from "./entry.js";
@@ -27,6 +27,7 @@ export async function render(view, ctx) {
   <div class="rows list"></div>`;
 
   const listEl = view.querySelector(".list");
+  let shown = [];
   const totalsEl = view.querySelector(".totals");
 
   async function paint() {
@@ -37,12 +38,15 @@ export async function render(view, ctx) {
         || (refs.cat[t.categoryId]?.name || "").toLowerCase().includes(q) || String(Math.abs(t.amount) / 100).includes(q)).toArray();
     } else {
       const { start, end } = monthBounds(month);
-      list = await txnsBetween(start, end);
+      // the month's transactions, plus repeating items still expected later this month (salary on the 23rd...)
+      const [real, exp] = await Promise.all([txnsBetween(start, end), expectedBetween(start, end)]);
+      list = [...real, ...exp];
     }
+    shown = list;
     if (filter === "out") list = list.filter((t) => t.amount < 0);
     else if (filter === "in") list = list.filter((t) => t.amount > 0);
     else if (filter.startsWith("c")) list = list.filter((t) => t.categoryId === +filter.slice(1));
-    list.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    list.sort((a, b) => b.date.localeCompare(a.date) || (a.projected ? 0 : 1) - (b.projected ? 0 : 1) || b.id - a.id);
     const inc = list.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
     const out = list.filter((t) => t.amount < 0).reduce((s, t) => s - t.amount, 0);
     totalsEl.innerHTML = `<span>${list.length} item${list.length === 1 ? "" : "s"}</span><span class="pos">+${money(inc, { whole: true })}</span><span>−${money(out, { whole: true })}</span>`;
@@ -62,8 +66,18 @@ export async function render(view, ctx) {
     next: () => ctx.setMonth(1),
     import: () => ctx.go("settings/import"),
     edit: async (el) => openEntry(ctx, { txn: await db.txns.get(+el.dataset.id), from: el }),
+    expected: (el) => { const x = shown.find((t) => t.id === el.dataset.id); if (x) openEntry(ctx, { expected: x, from: el }); },
   });
-  swipeRows(listEl, (id, w) => deleteWithUndo(ctx, id, w));
+  swipeRows(listEl, (id, w) => (id.startsWith("p") ? skipWithUndo(ctx, shown.find((t) => t.id === id), w) : deleteWithUndo(ctx, +id, w)));
+}
+
+/** Skip one expected run of a repeating item (it won't be added that day); undo brings it back. */
+export async function skipWithUndo(ctx, x, wrap) {
+  if (!x) return;
+  await skipOccurrence(x.recurringId, x.date);
+  if (wrap) { wrap.style.height = wrap.offsetHeight + "px"; requestAnimationFrame(() => { wrap.classList.add("collapsing"); wrap.style.height = "0px"; }); }
+  setTimeout(() => ctx.refresh(), wrap ? 300 : 0);
+  toast(`Skipped ${x.payee || "it"} on ${shortDate(x.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(x.recurringId, x.date, false); ctx.refresh({ flash: true }); } });
 }
 
 export async function deleteWithUndo(ctx, id, wrap) {
