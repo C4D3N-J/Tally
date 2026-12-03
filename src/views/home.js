@@ -27,21 +27,16 @@ export async function render(view, ctx) {
   const recent = sum.list.filter((t) => t.date <= today()).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 6);
 
   // The big number: what you'll have left at the end of the month. For this month that's your balance right now, plus
-  // income still to come (repeating income like salary, and anything scheduled), minus what's still to go out
-  // (repeating payments, scheduled ones, and what's left in your budgets). A past month shows what it ended with; a
-  // later month starts from what this one is expected to leave.
+  // income still to come (repeating income like salary, and anything scheduled), minus what's still to go out on a
+  // date (repeating payments and scheduled ones). Budgets don't come off until you actually spend in them: a R500
+  // Groceries budget with R100 spent takes off R100, not R500. A past month shows what it ended with; a later month
+  // starts from what this one is expected to leave.
   const t = today();
   const cm = cash.months.find((m) => m.key === month);
-  const { toCome, toGo, budgetLeft, inSoFar, outSoFar } = monthAhead(cm, budgeted, sum.byCat, t, month < thisMonth());
-  // a later month starts from what this month is expected to leave, so this month's unspent budgets come off too
-  let carry = 0;
-  if (month > thisMonth()) {
-    const curSum = await monthSummary(thisMonth());
-    carry = monthAhead(cash.months.find((m) => m.key === thisMonth()), budgeted, curSum.byCat, t, false).budgetLeft;
-  }
-  const from = isNow ? bal.total : (cm?.start ?? bal.total) - carry;
+  const { toCome, toGo, inSoFar, outSoFar } = monthAhead(cm, t);
+  const from = isNow ? bal.total : (cm?.start ?? bal.total);
   const endValue = month < thisMonth() ? (cm?.end ?? bal.total) : from + toCome - toGo;
-  const monthIn = cm ? cm.income : sum.income, monthOut = (cm ? cm.spent : sum.spent) + budgetLeft;
+  const monthIn = cm ? cm.income : sum.income, monthOut = cm ? cm.spent : sum.spent;
   const heroLabel = `${month < thisMonth() ? "Ended" : "Left at the end of"} ${monthName(month)}`;
   const heroValue = endValue;
   const sumLine = month < thisMonth()
@@ -150,17 +145,14 @@ export async function render(view, ctx) {
  * (repeating items expected, scheduled ones), and what's left unspent in each budget. A repeating payment expected in a
  * budgeted category uses up that budget rather than counting twice.
  */
-function monthAhead(cm, budgeted, byCat, t, past) {
+function monthAhead(cm, t) {
   let toCome = 0, toGo = 0, inSoFar = 0, outSoFar = 0;
-  const ahead = {};
   for (const d of cm?.days || []) for (const x of d.items) {
     if (x.transfer) continue;
     if (d.date <= t) { if (x.amount > 0) inSoFar += x.amount; else outSoFar -= x.amount; continue; }
-    if (x.amount > 0) toCome += x.amount; else { toGo -= x.amount; if (x.projected) ahead[x.categoryId] = (ahead[x.categoryId] || 0) - x.amount; }
+    if (x.amount > 0) toCome += x.amount; else toGo -= x.amount;
   }
-  // byCat (from monthSummary) already holds this month's scheduled transactions
-  const budgetLeft = past ? 0 : budgeted.reduce((s, c) => s + Math.max(0, c.budget + Math.min(0, byCat[c.id] || 0) - (ahead[c.id] || 0)), 0);
-  return { toCome, toGo: toGo + budgetLeft, budgetLeft, inSoFar, outSoFar };
+  return { toCome, toGo, inSoFar, outSoFar };
 }
 
 function emptyState() {
