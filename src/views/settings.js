@@ -4,6 +4,8 @@ import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol }
 import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
 import { buzz, sparksAt, confetti, pop } from "../fx.js";
 import { swatches, emojiPicker, wirePickers, editCategory } from "./category.js";
+import { pickSheet } from "../pickers.js";
+import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow } from "../drive.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -53,6 +55,10 @@ export async function render(view, ctx, sub) {
     <button class="set-row" data-act="go" data-to="settings/recurring"><span>${icon("repeat")}<b>Repeating</b></span><small>${nRec} ${icon("right")}</small></button>
   </section>
 
+  <div class="sec-head"><h2>Google Drive backup</h2></div>
+  <section class="card settings-list drive-card rise" style="--i:3" data-drive>${driveAvailable ? `<div class="set-row"><span>${icon("cloud")}<b>Checking…</b></span></div>` : `
+    <div class="set-row off"><span>${icon("cloud")}<b>Google Drive backup</b></span><small>In the phone app</small></div>`}</section>
+
   <section class="card settings-list rise" style="--i:3">
     <button class="set-row" data-act="go" data-to="settings/import"><span>${icon("upload")}<b>Import bank CSV</b></span><small>${icon("right")}</small></button>
     <button class="set-row" data-act="backup"><span>${icon("download")}<b>Back up everything</b></span><small>${nTx} items</small></button>
@@ -63,7 +69,8 @@ export async function render(view, ctx, sub) {
     <button class="set-row" data-act="demo"><span>${icon("spark")}<b>Add demo data</b></span></button>
     <button class="set-row danger" data-act="wipe"><span>${icon("trash")}<b>Erase everything</b></span></button>
   </section>
-  <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data never leaves this phone</p>`;
+  <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}</p>`;
+  if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
 
   actions(view, {
     back: () => history.back(),
@@ -121,6 +128,7 @@ export async function render(view, ctx, sub) {
         const ok = await confirmSheet({ title: "Restore this backup?", body: `It replaces everything on this phone with ${data.txns?.length ?? 0} transactions from ${data.exportedAt ? new Date(data.exportedAt).toLocaleDateString() : "the file"}.`, yes: "Restore", danger: true });
         if (!ok) return;
         await importAll(data);
+        snapshotNow();
         await ctx.refresh({ refs: true, settings: true });
         toast("Backup restored"); confetti();
         ctx.go("home");
@@ -272,4 +280,124 @@ export function editRecurring(ctx, r, from) {
       if (ok) { await db.recurring.delete(r.id); await s.close(); ctx.refresh({ refs: true }); }
     }
   });
+}
+
+// ---- Google Drive backup ----------------------------------------------------------------------------------------
+// Signed out: one row to sign in. Signed in: the account, a daily switch, the time it runs, when it last ran, and
+// Back up now / Restore / Sign out. The backups go to a "Tally backups" folder you can see in your Drive.
+const hhmm = (h, m) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+function when(ms) {
+  if (!ms) return "Never";
+  const d = new Date(ms), t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5);
+  return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t}`;
+}
+
+async function driveCard(el, ctx) {
+  let st;
+  try { st = await driveStatus(); } catch { st = { available: false }; }
+  const paint = () => {
+    if (!el.isConnected) return;
+    if (!st.email) {
+      el.innerHTML = `<button class="set-row" data-drive-act="signin"><span>${icon("cloud")}<b>Sign in with Google</b></span><small>Daily backup to your Drive ${icon("right")}</small></button>`;
+      return;
+    }
+    const failed = st.lastError && st.lastErrorAt > st.lastBackupAt;
+    el.innerHTML = `
+      <div class="set-row"><span>${icon("cloud")}<b class="drive-email">${esc(st.email)}</b></span><small>"Tally backups" folder</small></div>
+      <label class="set-row"><span>${icon("repeat")}<b>Back up every day</b></span>
+        <span class="switch"><input type="checkbox" data-drive-toggle ${st.enabled ? "checked" : ""}><i></i></span></label>
+      <button class="set-row ${st.enabled ? "" : "off"}" data-drive-act="time"><span>${icon("cal")}<b>At</b></span><small>${hhmm(st.hour, st.minute)} ${icon("right")}</small></button>
+      <div class="set-row"><span>${icon("check")}<b>Last backup</b></span><small class="${failed ? "neg" : ""}">${failed ? esc(st.lastError) : esc(when(st.lastBackupAt))}</small></div>
+      <button class="set-row" data-drive-act="now"><span>${icon("upload")}<b>Back up now</b></span><small>${icon("right")}</small></button>
+      <button class="set-row" data-drive-act="restore"><span>${icon("download")}<b>Restore from Drive</b></span><small>${icon("right")}</small></button>
+      <button class="set-row danger" data-drive-act="signout"><span>${icon("x")}<b>Sign out of Google</b></span></button>`;
+  };
+  paint();
+  const busy = (b, on) => { if (b) { b.disabled = on; b.classList.toggle("busy", on); } };
+  el.addEventListener("change", async (e) => {
+    if (!e.target.matches("[data-drive-toggle]")) return;
+    st = await driveSchedule({ enabled: e.target.checked });
+    buzz.tap(); paint();
+    if (st.enabled) toast(`Backs up every day at ${hhmm(st.hour, st.minute)}`);
+  });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-drive-act]");
+    if (!b) return;
+    const act = b.dataset.driveAct;
+    try {
+      if (act === "signin") {
+        busy(b, true);
+        st = await driveSignIn();
+        paint(); buzz.ok();
+        toast("Signed in. Backing up now…");
+        st = await driveBackupNow(); paint();
+        toast(`Backed up to Drive. Daily at ${hhmm(st.hour, st.minute)}`); confetti();
+      } else if (act === "time") {
+        const t = await pickTime(st.hour, st.minute, b);
+        if (!t) return;
+        st = await driveSchedule({ ...t, enabled: true });
+        paint(); buzz.ok();
+        toast(`Backs up every day at ${hhmm(st.hour, st.minute)}`);
+      } else if (act === "now") {
+        busy(b, true); b.querySelector("b").textContent = "Backing up…";
+        st = await driveBackupNow(); paint(); buzz.ok(); sparksAt(el.querySelector("[data-drive-act=now]") || el, "var(--good)");
+        toast("Backed up to Drive");
+      } else if (act === "restore") {
+        busy(b, true);
+        const { files = [] } = await driveList();
+        busy(b, false);
+        if (!files.length) { toast("No backups in Drive yet"); return; }
+        const kb = (n) => (n ? `${Math.max(1, Math.round(+n / 1024))} KB` : "");
+        const id = await pickSheet({ title: "Restore which backup?", from: b,
+          options: files.map((f) => ({ value: f.id, label: `${when(Date.parse(f.createdTime))}${f.size ? " · " + kb(f.size) : ""}` })) });
+        if (!id) return;
+        const { json } = await driveDownload(id);
+        const data = JSON.parse(json);
+        const ok = await confirmSheet({ title: "Restore this backup?", body: `It replaces everything on this phone with ${data.txns?.length ?? 0} transactions from ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : "Drive"}.`, yes: "Restore", danger: true, from: b });
+        if (!ok) return;
+        await importAll(data);
+        await snapshotNow();
+        await ctx.refresh({ refs: true, settings: true });
+        toast("Backup restored"); confetti();
+        ctx.go("home");
+      } else if (act === "signout") {
+        const ok = await confirmSheet({ title: "Sign out of Google?", body: "Daily backups stop. The backups already in your Drive stay there.", yes: "Sign out", danger: true, from: b });
+        if (!ok) return;
+        st = await driveSignOut(); paint();
+        toast("Signed out. Backups stopped.");
+      }
+    } catch (err) {
+      busy(b, false);
+      if (err?.code !== "cancelled") toast(err?.message || "That didn't work", { tone: "bad" });
+      try { st = await driveStatus(); } catch { /* keep the old one */ }
+      paint();
+    }
+  });
+}
+
+/** A themed time picker: hour and minute chips that wrap (no clock dial, no sideways scrolling). */
+function pickTime(hour, minute, from) {
+  const st = { hour, minute: [0, 15, 30, 45].includes(minute) ? minute : 0 };
+  const s = sheet(`
+    <p class="fine" style="margin:0 0 10px">Android runs it as close to this time as it can, once it has a connection. Overnight is a good time.</p>
+    <small class="eyebrow">Hour</small>
+    <div class="time-grid hours">${Array.from({ length: 24 }, (_, h) => `<button type="button" class="chip" data-h="${h}">${String(h).padStart(2, "0")}</button>`).join("")}</div>
+    <small class="eyebrow">Minute</small>
+    <div class="time-grid mins">${[0, 15, 30, 45].map((m) => `<button type="button" class="chip" data-m="${m}">:${String(m).padStart(2, "0")}</button>`).join("")}</div>
+    <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-save>Back up at <span data-show></span></button></div>`,
+    { from, title: "Backup time" });
+  const paint = () => {
+    s.el.querySelectorAll("[data-h]").forEach((b) => b.classList.toggle("on", +b.dataset.h === st.hour));
+    s.el.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", +b.dataset.m === st.minute));
+    s.el.querySelector("[data-show]").textContent = hhmm(st.hour, st.minute);
+  };
+  paint();
+  s.el.addEventListener("click", (e) => {
+    const h = e.target.closest("[data-h]"), m = e.target.closest("[data-m]");
+    if (h) { st.hour = +h.dataset.h; buzz.tap(); pop(h); paint(); }
+    if (m) { st.minute = +m.dataset.m; buzz.tap(); pop(m); paint(); }
+    if (e.target.closest("[data-save]")) s.close({ ...st });
+  });
+  return s.done.then((r) => r || null);
 }

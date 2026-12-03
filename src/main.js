@@ -10,6 +10,7 @@ import { openEntry } from "./views/entry.js";
 import { playIntro, introMode } from "./intro.js";
 import { startSky } from "./sky.js";
 import { upgrade } from "./pickers.js";
+import { watchForBackup, driveStatus } from "./drive.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -172,6 +173,7 @@ async function boot() {
     await loadSettings();
     ctx.refs = await loadRefs();
     posted = await postDueRecurring();
+    watchForBackup();
     shell();
     current = location.hash.slice(2) || "home";
   })();
@@ -185,6 +187,10 @@ async function boot() {
   window.addEventListener("hashchange", onHash);
   window.addEventListener("resize", () => moveBlob(current.split("/")[0]));
   if (posted) toast(`Added ${posted} repeating item${posted === 1 ? "" : "s"} that came due`);
+  // a Drive backup that's stopped working (e.g. needs signing in again) shouldn't go unnoticed
+  driveStatus().then((d) => {
+    if (d.email && d.enabled && d.lastError && d.lastErrorAt > d.lastBackupAt) toast(`Drive backup didn't run: ${d.lastError}`, { tone: "bad", action: "Fix", onAction: () => ctx.go("settings") });
+  }).catch(() => {});
 
   if (Capacitor.isNativePlatform()) {
     App.addListener("backButton", () => {

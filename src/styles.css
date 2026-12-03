@@ -951,3 +951,14 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .dow b { font-size: 10.5px; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cats[hidden], .save-opts[hidden] { display: none !important; }
 .cr-budgets { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); } .cr-budgets b { color: var(--ink-2); }
+
+/* Google Drive backup */
+.drive-card .set-row.off { opacity: .55; }
+.drive-card .set-row.busy { opacity: .6; pointer-events: none; }
+.drive-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+.drive-card .set-row > span:first-child { min-width: 0; }
+.drive-card small.neg { color: var(--bad); text-align: right; }
+.time-grid { display: grid; gap: 6px; margin: 6px 0 14px; }
+.time-grid.hours { grid-template-columns: repeat(6, 1fr); }
+.time-grid.mins { grid-template-columns: repeat(4, 1fr); }
+.time-grid .chip { justify-content: center; padding: 9px 0; font-variant-numeric: tabular-nums; }
