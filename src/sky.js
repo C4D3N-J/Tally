@@ -6,7 +6,7 @@
 import { tilt, motion } from "./fx.js";
 
 const SCALE = 0.25;
-let aur, sta, actx, sctx, colors = null, stars = [], w = 0, h = 0, raf = 0, last = 0;
+let aur, sta, actx, sctx, colors = null, stars = [], w = 0, h = 0, raf = 0, last = 0, grid = null;
 
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
@@ -20,6 +20,7 @@ function size() {
   const dpr = Math.min(2, devicePixelRatio || 1);
   sta.width = Math.ceil(w * dpr); sta.height = Math.ceil(h * dpr);
   sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  grid = null;   // redrawn for the new size on the next frame
   stars = Array.from({ length: Math.round((w * h) / 4200) }, () => ({
     x: Math.random() * w, y: Math.random() * h, r: 0.5 + Math.random() * 0.9, ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 1.4,
   }));
@@ -67,8 +68,10 @@ function draw(now) {
   actx.filter = "none";
   actx.restore();
 
-  // stars
+  // stars, over the faint grid (the grid used to be its own full-screen masked layer; now it's drawn once, here)
   sctx.clearRect(0, 0, w, h);
+  if (!grid) grid = makeGrid();
+  sctx.drawImage(grid, 0, 0, w, h);
   if (!colors.light) {
     sctx.fillStyle = "#fff";
     const ox = tx * 6, oy = ty * 6;
@@ -78,6 +81,32 @@ function draw(now) {
     }
     sctx.globalAlpha = 1;
   }
+}
+
+function makeGrid() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * 0.6 * dpr);
+  const g = c.getContext("2d");
+  g.scale(dpr, dpr);
+  g.strokeStyle = colors.light ? "rgba(30,41,90,.10)" : "rgba(157,180,255,.07)";
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let x = 0.5; x < w; x += 42) { g.moveTo(x, 0); g.lineTo(x, h * 0.6); }
+  for (let y = 0.5; y < h * 0.6; y += 42) { g.moveTo(0, y); g.lineTo(w, y); }
+  g.stroke();
+  // fade it out from the top centre, like the old mask
+  g.globalCompositeOperation = "destination-in";
+  g.save(); g.translate(w / 2, 0); g.scale(1, (h * 0.5) / (w * 0.9));
+  const rg = g.createRadialGradient(0, 0, 0, 0, 0, w * 0.9);
+  rg.addColorStop(0, "rgba(0,0,0,.5)"); rg.addColorStop(0.14, "rgba(0,0,0,.5)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = rg; g.fillRect(-w, 0, w * 2, h * 2);
+  g.restore();
+  // drawn into the top 60% only; stretch-free because drawImage below uses the same aspect
+  const full = document.createElement("canvas");
+  full.width = c.width; full.height = Math.ceil(h * dpr);
+  full.getContext("2d").drawImage(c, 0, 0);
+  return full;
 }
 
 function loop(now) {
@@ -92,6 +121,7 @@ function loop(now) {
 export function refreshSky() {
   if (!aur) return;
   readColors();
+  grid = null;
   draw(performance.now());
   if (!raf && motion() === "full") raf = requestAnimationFrame(loop);
 }

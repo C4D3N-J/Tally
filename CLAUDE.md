@@ -36,9 +36,24 @@ All of these caused flicker or layers dropping out on the phone:
 - animating `background-color` / `background-position`, or registered custom properties, on large areas;
 - custom properties set on `:root` every frame;
 - big blurred `box-shadow`s on large layers;
-- many full-colour emoji drawn at once (draw them in sections as the list scrolls).
+- many full-colour emoji drawn at once (draw them in sections as the list scrolls);
+- endless (`infinite`) animations, and animations that hold their end state (`both` / `forwards`): each keeps a GPU
+  layer alive for good. Use `backwards` in CSS and no `fill` in WAAPI;
+- a `::before` / `::after` behind its box with `z-index: -1` on a card. It got a full-size layer per card (13 on
+  Home) and was the main cause of the black flashes when windows opened. Paint it as a `background-image`;
+- `will-change`, and 3D tilt per card (a layer each).
 
 Keep graphics memory low: small canvases, and pause what's hidden behind sheets.
+
+### The flicker guard (run it for every new page or window)
+
+- `npm test` runs `tests/perf/lint.cjs`, which fails on the patterns above. For a real exception, add a `perf-ok`
+  comment with the reason on the same line, e.g. a window that is removed when its animation ends.
+- `npm run perf` serves the last build in `dist/` and runs `tests/perf/probe.cjs`, which opens every page and the
+  main windows at the S25 Ultra's size and fails if any is over budget. The budget covers GPU layers and memory,
+  endless animations and idle repaints. CI runs both before building the APK.
+- Add new pages and windows to the probe's list. If a screen goes over, find the layer with `PERF_VERBOSE=1` and
+  remove it. Don't raise the budget.
 
 ## Data
 

@@ -88,12 +88,18 @@ export async function monthSummary(key) {
   return { key, list, income, spent, net: income - spent, byCat, daily, days };
 }
 
+/** Balances as of today: opening + everything up to today. Future-dated (scheduled) transactions count on their day. */
 export async function balances() {
   const accounts = await db.accounts.toArray();
+  const t = today();
   const sums = {};
-  await db.txns.each((t) => { sums[t.accountId] = (sums[t.accountId] || 0) + t.amount; });
+  let scheduled = 0;
+  await db.txns.each((x) => {
+    if (x.date > t) { scheduled += x.amount; return; }
+    sums[x.accountId] = (sums[x.accountId] || 0) + x.amount;
+  });
   const out = accounts.map((a) => ({ ...a, balance: (a.opening || 0) + (sums[a.id] || 0) }));
-  return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0) };
+  return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0), scheduled };
 }
 
 // ---- writes -----------------------------------------------------------------------------------------------------

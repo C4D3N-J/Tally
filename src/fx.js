@@ -110,7 +110,6 @@ document.addEventListener("focusin", (e) => {
 // browser re-check every element's style on every frame). Updated at most 30 times a second. The neutral pose
 // follows how you are holding the phone, slowly, so it never feels "stuck" at an angle.
 let base = null, tx = 0, ty = 0, gx = 0, gy = 0, rafT = 0, lastT = 0;
-const tilted = document.getElementsByClassName("tilt");   // live list: always the cards on screen now
 export function tilt() { return { tx, ty }; }
 function onOrient(e) {
   if (!full() || e.beta == null) return;
@@ -128,32 +127,12 @@ function stepTilt(now) {
   lastT = now;
   tx += (gx - tx) * 0.3;
   ty += (gy - ty) * 0.3;
-  const X = tx.toFixed(3), Y = ty.toFixed(3);
-  for (let i = 0; i < tilted.length; i++) { tilted[i].style.setProperty("--tx", X); tilted[i].style.setProperty("--ty", Y); }
+  // only the sky reads the tilt now (sky.js): leaning every card in 3D gave each one its own GPU layer, for good
   if (Math.abs(gx - tx) > 0.004 || Math.abs(gy - ty) > 0.004) rafT = requestAnimationFrame(stepTilt);
 }
 window.addEventListener("deviceorientation", onOrient, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) base = null; });
 
-// A mouse over a .tilt card leans it towards the pointer (for desktop browsers; on the phone the gyroscope does it).
-document.addEventListener("pointermove", (e) => {
-  if (!full() || e.pointerType === "touch" || !e.target.closest) return;
-  const c = e.target.closest(".tilt");
-  if (!c) return;
-  const r = c.getBoundingClientRect();
-  const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-  c.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
-  c.style.setProperty("--my", (py * 100).toFixed(1) + "%");
-  c.style.setProperty("--px", ((px - 0.5) * 2).toFixed(3));
-  c.style.setProperty("--py", ((py - 0.5) * 2).toFixed(3));
-}, { passive: true });
-const untilt = (e) => {
-  const c = e.target.closest && e.target.closest(".tilt");
-  if (c) ["--mx", "--my", "--px", "--py"].forEach((k) => c.style.removeProperty(k));
-};
-document.addEventListener("pointerup", untilt, { passive: true });
-document.addEventListener("pointercancel", untilt, { passive: true });
-document.addEventListener("pointerleave", untilt, { passive: true });
 
 // ---- 4. numbers that roll up ---------------------------------------------------------------------------------------
 const rolling = new WeakMap();
@@ -236,7 +215,7 @@ export function confetti({ x = innerWidth / 2, y = innerHeight * 0.35, count = 1
       ctx.restore();
     }
     if (alive) requestAnimationFrame(frame);
-    else ctx.clearRect(0, 0, innerWidth, innerHeight);
+    else { confettiCanvas?.remove(); confettiCanvas = null; }   // a full-screen canvas costs GPU memory: gone when done
   };
   requestAnimationFrame(frame);
 }
@@ -292,7 +271,7 @@ export function pour(panel, toEl) {
   const tr = toEl && toEl.isConnected ? toEl.getBoundingClientRect() : null;
   if (!full() || !tr || tr.width === 0) {
     return panel.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(60px)", opacity: 0 }],
-      { duration: 220, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {});
+      { duration: 220, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {}); // perf-ok: the window is removed when this ends
   }
   const cx = tr.left + tr.width / 2, cy = tr.top + tr.height / 2;
   const bx = Math.min(Math.max(cx - pr.left, 0), pr.width), by = Math.min(Math.max(cy - pr.top, 0), pr.height);
@@ -301,7 +280,7 @@ export function pour(panel, toEl) {
     { transform: "none", opacity: 1 },
     { transform: "scale(.96,1.03)", opacity: .85, offset: .45 },
     { transform: `translate(${(cx - pr.left - bx) * 0.5}px,${(cy - pr.top - by) * 0.5}px) scale(.3)`, opacity: 0 },
-  ], { duration: 340, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {});
+  ], { duration: 340, easing: "cubic-bezier(.6,0,.8,.4)", fill: "forwards" }).finished.catch(() => {}); // perf-ok: the window is removed when this ends
 }
 
 // ---- 7. small gestures -----------------------------------------------------------------------------------------------

@@ -34,10 +34,10 @@ export async function render(view, ctx) {
   <div class="month-switch" role="group" aria-label="Month">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
-    <button class="icon-btn sm" data-act="next" aria-label="Next month" ${isNow ? "disabled" : ""}>${icon("right")}</button>
+    <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
 
-  ${count === 0 ? emptyState() : `
+  ${count === 0 && !bal.accounts.some((a) => a.opening) ? emptyState() : `
   <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
     <div class="hero-glow" aria-hidden="true"></div>
     <small class="eyebrow">${esc(heroLabel)}</small>
@@ -52,7 +52,7 @@ export async function render(view, ctx) {
     <div class="hero-stats">
       <div><small>${icon("down", "pos")} In</small><b class="pos">${money(sum.income, { whole: true })}</b></div>
       <div><small>${icon("up")} Out</small><b>${money(sum.spent, { whole: true })}</b></div>
-      <div><small>${icon("wallet")} Balance</small><b data-count2="${bal.total}">${money(bal.total, { whole: true })}</b></div>
+      <button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b data-count2="${bal.total}">${money(bal.total, { whole: true })}</b></button>
     </div>
   </section>
 
@@ -108,6 +108,7 @@ export async function render(view, ctx) {
     edit: async (el) => openEntry(ctx, { txn: await db.txns.get(+el.dataset.id), from: el }),
     add: (el) => openEntry(ctx, { from: el }),
     import: () => ctx.go("settings/import"),
+    balance: async (el) => (await import("./balance.js")).editStartingBalance(ctx, el),
     demo: async (el) => {
       el.disabled = true;
       const { loadDemo } = await import("../db.js");
@@ -128,6 +129,7 @@ function emptyState() {
     <p class="text-ink-2 mb-5">Your money, on your phone only. Nothing leaves this device.</p>
     <div class="grid gap-3">
       <button class="btn btn-primary btn-big" data-act="add">${icon("plus")} Add your first transaction</button>
+      <button class="btn btn-quiet" data-act="balance">${icon("wallet")} Set your starting balance</button>
       <button class="btn btn-quiet" data-act="import">${icon("upload")} Import a bank CSV</button>
       <button class="btn btn-quiet" data-act="demo">${icon("spark")} Explore with demo data</button>
     </div>

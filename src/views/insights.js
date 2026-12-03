@@ -49,7 +49,7 @@ export async function render(view, ctx) {
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
-    <button class="icon-btn sm" data-act="next" aria-label="Next month" ${isNow ? "disabled" : ""}>${icon("right")}</button>
+    <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
 
   <div class="stat-grid">

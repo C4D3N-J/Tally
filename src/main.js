@@ -2,7 +2,7 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { App } from "@capacitor/app";
-import { ensureSeeded, loadRefs, getSetting, postDueRecurring } from "./db.js";
+import { db, ensureSeeded, loadRefs, getSetting, postDueRecurring } from "./db.js";
 import { setCurrency, guessCurrency, thisMonth, shiftMonth } from "./fmt.js";
 import { icon, closeTop, toast } from "./ui.js";
 import { swapViews, setHaptics, buzz, sparksAt, live, wobble } from "./fx.js";
@@ -36,6 +36,7 @@ startSky();
 const ctx = {
   refs: null,
   month: thisMonth(),
+  lastMonth: thisMonth(),   // the furthest month you can step to: this one, or later if something is scheduled then
   settings: {},
   lastHero: null,
   replayIntro: () => playIntro({ mode: ctx.settings.motion === "off" ? "still" : "full" }),
@@ -45,7 +46,7 @@ const ctx = {
   },
   setMonth(delta) {
     const next = shiftMonth(ctx.month, delta);
-    if (next > thisMonth()) return;
+    if (next > ctx.lastMonth) return;
     ctx.month = next;
     buzz.soft();
     show(current, delta > 0 ? "fwd" : "back");
@@ -135,6 +136,8 @@ function show(routeFull, dir, opts) {
   return showing;
 }
 async function doShow(routeFull, dir, { keepScroll = false } = {}) {
+  const latest = (await db.txns.orderBy("date").last())?.date?.slice(0, 7);
+  ctx.lastMonth = latest && latest > thisMonth() ? latest : thisMonth();
   const [route, sub] = routeFull.split("/");
   const mod = await (views[route] || views.home)();
   const old = document.getElementById("view");

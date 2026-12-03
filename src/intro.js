@@ -179,16 +179,16 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
   }
   raf = requestAnimationFrame(frame);
 
-  const anim = (sel, kf, opt) => { const el = host.querySelector(sel); return el ? el.animate(kf, { fill: "both", ...opt }) : null; };
+  const anim = (sel, kf, opt) => { const el = host.querySelector(sel); return el ? el.animate(kf, { fill: "both", ...opt }) : null; }; // perf-ok: the intro is removed when it ends
   const spring = "cubic-bezier(.3,1.5,.5,1)";
 
   // ---- 2. four marks -----------------------------------------------------------------------------------------------
   host.querySelectorAll(".im-bar").forEach((bar, i) => {
     const d = T.bars + i * T.gap;
     bar.animate([{ strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 0, opacity: 1 }],
-      { delay: d, duration: full ? 170 : 90, easing: "cubic-bezier(.5,0,.2,1)", fill: "both" });
+      { delay: d, duration: full ? 170 : 90, easing: "cubic-bezier(.5,0,.2,1)", fill: "both" }); // perf-ok: the intro is removed when it ends
     bar.animate([{ transform: "translateY(-14px)" }, { transform: "translateY(3px)", offset: .7 }, { transform: "none" }],
-      { delay: d, duration: full ? 260 : 140, easing: "ease-out", fill: "both" });
+      { delay: d, duration: full ? 260 : 140, easing: "ease-out", fill: "both" }); // perf-ok: the intro is removed when it ends
     at(d + 60, () => buzz.soft());
   });
 
@@ -222,7 +222,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
   host.querySelectorAll(".il-t path").forEach((pth, i) => {
     pth.setAttribute("pathLength", "1");
     pth.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
-      { delay: T.logo + (full ? 160 : 70) + (i % 4) * (full ? 90 : 40), duration: full ? 420 : 240, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" });
+      { delay: T.logo + (full ? 160 : 70) + (i % 4) * (full ? 90 : 40), duration: full ? 420 : 240, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" }); // perf-ok: the intro is removed when it ends
   });
   anim(".il-ribbons", [{ transform: "translate(-14px, 10px)", opacity: 0 }, { transform: "none", opacity: 1 }],
     { delay: T.logo + 60, duration: full ? 900 : 400, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -232,7 +232,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
       { transform: "translateY(4px) scale(1.12,.86)", opacity: 1, offset: .6 },
       { transform: "translateY(-2px) scale(.96,1.05)", offset: .8 },
       { transform: "none", opacity: 1 },
-    ], { delay: T.word + i * (full ? 55 : 30), duration: full ? 560 : 360, easing: spring, fill: "both" });
+    ], { delay: T.word + i * (full ? 55 : 30), duration: full ? 560 : 360, easing: spring, fill: "both" }); // perf-ok: the intro is removed when it ends
   });
   if (full) anim(".intro-tag", [{ opacity: 0, transform: "translateY(8px)", letterSpacing: ".5em" }, { opacity: 1, transform: "none", letterSpacing: ".16em" }],
     { delay: T.tag, duration: 600, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -254,7 +254,7 @@ export function playIntro({ mode = "full", beforeReveal = async () => {} } = {})
     anim(".intro-ring", [{ transform: "translate(-50%,-50%) scale(0)", opacity: 1 }, { transform: `translate(-50%,-50%) scale(${(R * 2) / 100})`, opacity: 0 }],
       { duration: dur, easing: ease });
     anim(".intro-stage", [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.6)", opacity: 0 }], { duration: dur * 0.6, easing: "cubic-bezier(.5,0,.8,.4)" });
-    host.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: dur, easing: "ease-in", fill: "forwards" });
+    host.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: dur, easing: "ease-in", fill: "forwards" }); // perf-ok: the intro is removed when it ends
     setTimeout(() => {
       finished = true;
       cancelAnimationFrame(raf);

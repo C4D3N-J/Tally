@@ -1,5 +1,5 @@
 // One transaction row, used on Home and Activity. Swipe left to delete (with undo), tap to edit.
-import { esc, money, dayLabel } from "../fmt.js";
+import { esc, money, dayLabel, today } from "../fmt.js";
 import { icon } from "../ui.js";
 import { buzz } from "../fx.js";
 
@@ -10,11 +10,12 @@ export function txnRow(t, refs, i = 0) {
   const title = t.payee || c?.name || "Untitled";
   const sub = [c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
   // only the first screenful rises in; animating hundreds of rows at once is what makes long lists stutter
-  return `<div class="row-wrap ${i >= 16 ? "no-rise" : ""}" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
+  const later = t.date > today();   // future-dated: shown, but not in the balance until its day
+  return `<div class="row-wrap ${i >= 16 ? "no-rise" : ""} ${later ? "is-later" : ""}" style="--i:${Math.min(i, 14)}" data-id="${t.id}">
     <div class="row-del" aria-hidden="true">${icon("trash")}</div>
     <button class="row" data-act="edit" data-id="${t.id}">
       <span class="row-ic" style="--c:${color}">${esc(c?.emoji || "•")}</span>
-      <span class="row-main"><b>${esc(title)}</b><small>${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
+      <span class="row-main"><b>${esc(title)}</b><small>${later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
       <span class="row-amt ${t.amount > 0 ? "pos" : ""}">${money(t.amount, { sign: true })}</span>
     </button>
   </div>`;

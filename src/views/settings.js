@@ -20,7 +20,8 @@ export async function render(view, ctx, sub) {
   if (sub === "import") return (await import("./import.js")).render(view, ctx);
 
   const s = ctx.settings;
-  const [nTx, nRec] = await Promise.all([db.txns.count(), db.recurring.count()]);
+  const [nTx, nRec, bal] = await Promise.all([db.txns.count(), db.recurring.count(), import("../db.js").then((m) => m.balances())]);
+  ctx.bal = bal.total;
   view.innerHTML = `
   <header class="top"><button class="icon-btn" data-act="back" aria-label="Back">${icon("left")}</button>
     <div class="top-titles center"><h1 class="title-glow">Settings</h1></div><span class="icon-btn ghost"></span></header>
@@ -46,6 +47,7 @@ export async function render(view, ctx, sub) {
   </section>
 
   <section class="card settings-list rise" style="--i:2">
+    <button class="set-row" data-act="balance"><span>${icon("wallet")}<b>Balance right now</b></span><small>${money(ctx.bal ?? 0)} ${icon("right")}</small></button>
     <button class="set-row" data-act="go" data-to="settings/accounts"><span>${icon("wallet")}<b>Accounts</b></span><small>${ctx.refs.accounts.length} ${icon("right")}</small></button>
     <button class="set-row" data-act="go" data-to="settings/categories"><span>${icon("tag")}<b>Categories</b></span><small>${ctx.refs.categories.length} ${icon("right")}</small></button>
     <button class="set-row" data-act="go" data-to="settings/recurring"><span>${icon("repeat")}<b>Repeating</b></span><small>${nRec} ${icon("right")}</small></button>
@@ -66,6 +68,7 @@ export async function render(view, ctx, sub) {
   actions(view, {
     back: () => history.back(),
     go: (el) => ctx.go(el.dataset.to),
+    balance: async (el) => (await import("./balance.js")).editStartingBalance(ctx, el),
     intro: () => ctx.replayIntro(),
     theme: async (el) => {
       await setSetting("theme", el.dataset.k);
