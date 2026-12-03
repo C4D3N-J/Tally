@@ -805,3 +805,6 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .sched { font-style: normal; font-weight: 700; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-2);
   background: color-mix(in srgb, var(--accent) 14%, transparent); padding: 1px 6px; border-radius: 6px; margin-right: 2px; }
 .row-wrap.is-later .row-amt { opacity: .6; }
+.hero-bal.eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.hero-bal.eyebrow svg { width: 14px; height: 14px; }
+.hero-num[data-act] { cursor: pointer; }

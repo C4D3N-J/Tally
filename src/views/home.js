@@ -22,8 +22,10 @@ export async function render(view, ctx) {
   const mood = !budgetTotal ? "calm" : usedFrac > 1 ? "over" : usedFrac > pace + 0.08 ? "warm" : "good";
   const recent = sum.list.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 6);
 
-  const heroLabel = budgetTotal ? (left >= 0 ? `Left to spend in ${monthName(month)}` : `Over budget in ${monthName(month)}`) : `Net for ${monthName(month)}`;
-  const heroValue = budgetTotal ? Math.abs(left) : sum.net;
+  // With budgets, the big number is what's left to spend this month. Without, it's your balance right now (the
+  // running total from the starting balance), and the month's net moves down to the small stats.
+  const heroLabel = budgetTotal ? (left >= 0 ? `Left to spend in ${monthName(month)}` : `Over budget in ${monthName(month)}`) : "Balance right now";
+  const heroValue = budgetTotal ? Math.abs(left) : bal.total;
 
   view.innerHTML = `
   <header class="top">
@@ -40,19 +42,20 @@ export async function render(view, ctx) {
   ${count === 0 && !bal.accounts.some((a) => a.opening) ? emptyState() : `
   <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
     <div class="hero-glow" aria-hidden="true"></div>
-    <small class="eyebrow">${esc(heroLabel)}</small>
-    <div class="hero-num ${mood === "over" ? "neg" : ""}" data-count="${heroValue}" data-signed="${budgetTotal ? 0 : 1}">${money(0)}</div>
+    ${budgetTotal ? `<small class="eyebrow">${esc(heroLabel)}</small>` : `<button class="hero-bal eyebrow" data-act="balance" aria-label="Set your balance">${esc(heroLabel)} ${icon("edit", "dim")}</button>`}
+    <div class="hero-num ${mood === "over" || (!budgetTotal && bal.total < 0) ? "neg" : ""}" ${budgetTotal ? "" : 'data-act="balance"'} data-count="${heroValue}" data-signed="0">${money(0)}</div>
     ${budgetTotal ? `
       <div class="meter" style="--v:${Math.min(1, usedFrac).toFixed(3)}; --pace:${pace.toFixed(3)}">
         <i class="meter-fill"></i>${isNow ? `<i class="meter-pace" title="Where you'd be at an even pace"></i>` : ""}
       </div>
       <div class="hero-sub"><span>${money(sum.spent, { whole: true })} of ${money(budgetTotal, { whole: true })}</span>
         ${isNow && left > 0 ? `<span>${money(Math.floor(left / Math.max(1, daysLeft)), { whole: true })}/day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}</span>` : ""}</div>` : `
-      <div class="hero-sub"><span>Set budgets to see what's left to spend</span></div>`}
+      <div class="hero-sub"><span>${bal.scheduled ? `${money(bal.scheduled, { sign: true, whole: true })} scheduled later · ` : ""}Set budgets to see what's left to spend</span></div>`}
     <div class="hero-stats">
       <div><small>${icon("down", "pos")} In</small><b class="pos">${money(sum.income, { whole: true })}</b></div>
       <div><small>${icon("up")} Out</small><b>${money(sum.spent, { whole: true })}</b></div>
-      <button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b data-count2="${bal.total}">${money(bal.total, { whole: true })}</b></button>
+      ${budgetTotal ? `<button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b>${money(bal.total, { whole: true })}</b></button>`
+        : `<div><small>${icon("wallet")} Net</small><b class="${sum.net > 0 ? "pos" : ""}">${money(sum.net, { sign: true, whole: true })}</b></div>`}
     </div>
   </section>
 
