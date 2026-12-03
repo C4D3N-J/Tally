@@ -9,7 +9,7 @@ import { deleteWithUndo } from "./activity.js";
 
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const [sum, bal, next, count, plan] = await Promise.all([monthSummary(month), balances(), upcoming(4), db.txns.count(), monthPlan(refs.categories)]);
+  const [sum, bal, next, count, plan] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories)]);
   const budgeted = refs.categories.filter((c) => c.kind === "expense" && c.budget > 0);
   // the plan: budgets (any day in the month) + recurring payments (set dates), and what's gone from those so far
   const budgetTotal = plan.total;
@@ -23,7 +23,8 @@ export async function render(view, ctx) {
   const pace = budgetTotal ? dayNo / days : 0;
   const usedFrac = budgetTotal ? spentPlanned / budgetTotal : 0;
   const mood = !budgetTotal ? "calm" : usedFrac > 1 ? "over" : usedFrac > pace + 0.08 ? "warm" : "good";
-  const recent = sum.list.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 6);
+  // only what's actually gone out or come in (up to today); scheduled ones show under Coming up instead
+  const recent = sum.list.filter((t) => t.date <= today()).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 6);
 
   // With budgets, the big number is what's left to spend this month. Without, it's your balance right now (the
   // running total from the starting balance), and the month's net moves down to the small stats.
@@ -88,7 +89,7 @@ export async function render(view, ctx) {
 
   <section class="rise" style="--i:3">
     <div class="sec-head"><h2>Recent</h2><button class="link" data-act="activity">See all ${icon("right")}</button></div>
-    <div class="card list-card rows">${recent.length ? recent.map((t, i) => txnRow(t, refs, i)).join("") : `<p class="empty-line">Nothing yet in ${esc(monthName(month))}.</p>`}</div>
+    <div class="card list-card rows">${recent.length ? recent.map((t, i) => txnRow(t, refs, i, { date: true })).join("") : `<p class="empty-line">Nothing yet in ${esc(monthName(month))}.</p>`}</div>
   </section>`}
   `;
 

@@ -3,12 +3,13 @@ import { esc, money, dayLabel, today } from "../fmt.js";
 import { icon } from "../ui.js";
 import { buzz } from "../fx.js";
 
-export function txnRow(t, refs, i = 0) {
+/** opts.date: start the second line with the day it happened ("Today", "Yesterday", "Mon, 1 Dec"), for lists not grouped by day. */
+export function txnRow(t, refs, i = 0, opts = {}) {
   const c = refs.cat[t.categoryId];
   const a = refs.acct[t.accountId];
   const color = c?.color || "#64748b";
   const title = t.payee || c?.name || "Untitled";
-  const sub = [c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
+  const sub = [opts.date ? dayLabel(t.date) : "", c?.name || "Uncategorised", refs.accounts.length > 1 && a ? a.name : "", t.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
   // only the first screenful rises in; animating hundreds of rows at once is what makes long lists stutter
   const later = t.date > today();   // future-dated: shown, but not in the balance until its day
   // t.projected: a repeating item expected that day, not a transaction yet. Tap to edit it (that makes it a real one),

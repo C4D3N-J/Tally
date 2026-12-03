@@ -205,7 +205,9 @@ export async function upcoming(limit = 5) {
     return { ...r, next };
   });
   const later = (await db.txns.where("date").above(today()).toArray()).map((t) => ({ ...t, next: t.date, scheduled: true }));
-  return [...reps, ...later].sort((a, b) => a.next.localeCompare(b.next)).slice(0, limit);
+  // a repeating item whose next one is already there as a scheduled transaction shows once, as that transaction
+  const has = (r) => later.some((t) => t.next === r.next && (t.recurringId === r.id || (!!r.fromCategory && t.categoryId === r.categoryId)));
+  return [...reps.filter((r) => !has(r)), ...later].sort((a, b) => a.next.localeCompare(b.next)).slice(0, limit);
 }
 
 // ---- backup -----------------------------------------------------------------------------------------------------
