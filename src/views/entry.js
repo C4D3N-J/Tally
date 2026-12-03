@@ -76,11 +76,20 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     num.textContent = pretty(st.expr);
     amt.classList.toggle("is-zero", !st.expr);
     amt.classList.toggle("is-expr", sum);
-    amt.classList.toggle("is-long", pretty(st.expr).length > 14);
+    fitAmount(amt);
     const c = evaluate(st.expr);
     calcEl.textContent = !sum ? "" : c === null ? "Can't divide by zero" : c <= 0 ? `= ${money(c)} (needs to be above zero)` : `= ${money(c)}`;
     el.querySelector(".key-eq").classList.toggle("ready", sum);
     if (bump) pop(num);
+  }
+  // shrink the number until it fits beside the currency and the two buttons (measured, so it works for any length,
+  // font or currency). Runs once per key press, not per frame.
+  function fitAmount(amt) {
+    num.style.fontSize = "";
+    const cs = getComputedStyle(amt);
+    const room = amt.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - amt.querySelector(".amount-cur").offsetWidth - parseFloat(cs.columnGap || 0) - 2;
+    const w = num.scrollWidth;
+    if (room > 0 && w > room) num.style.fontSize = Math.max(14, Math.floor(parseFloat(getComputedStyle(num).fontSize) * room / w)) + "px";
   }
   function paintKind() {
     segEl.dataset.on = st.kind;

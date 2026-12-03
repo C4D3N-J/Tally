@@ -420,8 +420,8 @@ button:disabled { opacity: .4; cursor: default; }
 .amount-wrap { position: relative; margin: 2px 0 12px; }
 .amount-wrap .amount { margin: 0; height: 70px; align-items: center; padding: 0 48px; }
 .amount.is-expr .amount-num { font-size: clamp(30px, 9vw, 40px); }
-.amount.is-expr.is-long .amount-num, .amount.is-long .amount-num { font-size: clamp(22px, 6.4vw, 30px); }
-.amount-num { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* the number shrinks to fit (fitAmount in entry.js); the ellipsis is only a last resort below 14px */
+.amount-num { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-bottom: .08em; }
 .amount-del { position: absolute; right: 0; top: 13px; width: 44px; height: 44px; border-radius: 14px; color: var(--ink-3); }
 .amount-del .ic { width: 22px; height: 22px; }
 .amount-calc { height: 20px; text-align: center; font-size: 15px; font-weight: 650; color: var(--accent-2); font-variant-numeric: tabular-nums; }
