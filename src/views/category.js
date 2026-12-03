@@ -59,6 +59,7 @@ export function wirePickers(el, st) {
 }
 
 const EVERY = ["week", "fortnight", "month", "year"];
+const repeatHint = (kind) => (kind === "income" ? "Salary, allowances, rent you receive…" : "Debit orders, subscriptions, rent…");
 
 /** The repeating item a category owns (made by its "Repeats" switch), if any. */
 export function linkedRepeat(categoryId) {
@@ -98,7 +99,7 @@ export async function editCategory(ctx, c, from, { kind = null, fallback = null,
       <input class="input grow no-jelly" name="name" placeholder="${c ? "Name" : "Name your new category"}" value="${esc(st.name)}" maxlength="30"></div>
     ${c || kind ? "" : `<div class="seg seg-sm seg-k" data-on="${st.kind}"><i class="seg-blob"></i><button data-k="expense">Expense</button><button data-k="income">Income</button></div>`}
     <div class="repeat-box ${rs.on ? "on" : ""}">
-      <label class="set-row"><span>${icon("repeat")}<span class="stack"><b>Repeats</b><small>Debit orders, salary, subscriptions…</small></span></span>
+      <label class="set-row"><span>${icon("repeat")}<span class="stack"><b>Repeats</b><small data-repeat-hint>${repeatHint(st.kind)}</small></span></span>
         <span class="switch"><input type="checkbox" data-repeat ${rs.on ? "checked" : ""}><i></i></span></label>
       <div class="repeat-fields">
         <div class="chips-scroll every">${EVERY.map((e) => `<button type="button" class="chip ${e === rs.every ? "on" : ""}" data-every="${e}">Every ${e}</button>`).join("")}</div>
@@ -109,10 +110,10 @@ export async function editCategory(ctx, c, from, { kind = null, fallback = null,
     </div>
     ${swatches(st.color)}${emojiPicker(st.emoji)}
     <div class="entry-actions">${c ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}${fallback ? `<button class="btn btn-quiet" data-fallback>Just use ${esc(fallback.name)}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${c ? "Save" : "Add category"}</button></div>`,
-    { from, title: c ? "Edit category" : repeat ? "New recurring payment" : kind ? `New ${kind} category` : "New category", tall: true });
+    { from, title: c ? "Edit category" : repeat ? (st.kind === "income" ? "New recurring income" : "New recurring payment") : kind ? `New ${kind} category` : "New category", tall: true });
   wirePickers(s.el, st);
   const nameIn = s.el.querySelector("[name=name]");
-  s.el.querySelector(".seg-k")?.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { st.kind = b.dataset.k; e.currentTarget.dataset.on = st.kind; } });
+  s.el.querySelector(".seg-k")?.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { st.kind = b.dataset.k; e.currentTarget.dataset.on = st.kind; s.el.querySelector("[data-repeat-hint]").textContent = repeatHint(st.kind); } });
   s.el.querySelector("[data-fallback]")?.addEventListener("click", () => s.close(fallback.id));
   const box = s.el.querySelector(".repeat-box"), nextIn = s.el.querySelector("[name=rnext]");
   s.el.querySelector("[data-repeat]").addEventListener("change", (e) => {

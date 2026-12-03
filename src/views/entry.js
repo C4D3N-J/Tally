@@ -271,14 +271,19 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   return s.done;
 }
 
-/** "Is this the payment due on 1 Jan, or one you paid today?" Resolves "due", "now", or null (closed). */
+/** "Is this the payment due on 1 Jan, or one you paid today?" (for income: "the income expected on 23 Jan, or money
+ *  you received today?"). Resolves "due", "now", or null (closed). */
 function whichPayment(rep, date, amount, from) {
+  const due = esc(shortDate(rep.next)), on = esc(shortDate(date));
+  const w = amount > 0
+    ? { title: "Which income is this?", next: "is next expected on", it: `It's the ${due} income`, now: `I received this on ${on}`, still: `${due} is still expected as well.` }
+    : { title: "Which payment is this?", next: "is next due on", it: `It's the ${due} payment`, now: `I paid this on ${on}`, still: `${due} is still due as well.` };
   const s = sheet(`
-    <p class="fine" style="margin-top:0">${esc(rep.payee)} is next due on <b>${esc(shortDate(rep.next))}</b>. Which is this ${esc(money(amount))}?</p>
+    <p class="fine" style="margin-top:0">${esc(rep.payee)} ${w.next} <b>${due}</b>. Which is this ${esc(money(amount))}?</p>
     <div class="pick-two">
-      <button class="btn btn-primary btn-big" data-pick="due">It's the ${esc(shortDate(rep.next))} payment<small>Scheduled for that day. Your balance changes then, and it repeats from there.</small></button>
-      <button class="btn btn-quiet btn-big" data-pick="now">I paid this on ${esc(shortDate(date))}<small>Counts now. ${esc(shortDate(rep.next))} is still due as well.</small></button>
-    </div>`, { from, title: "Which payment is this?" });
+      <button class="btn btn-primary btn-big" data-pick="due">${w.it}<small>Scheduled for that day. Your balance changes then, and it repeats from there.</small></button>
+      <button class="btn btn-quiet btn-big" data-pick="now">${w.now}<small>Counts now. ${w.still}</small></button>
+    </div>`, { from, title: w.title });
   s.el.addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (b) { buzz.tap(); s.close(b.dataset.pick); } });
   return s.done.then((r) => r || null);
 }

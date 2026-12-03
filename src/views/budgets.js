@@ -53,7 +53,7 @@ export async function render(view, ctx) {
     <button class="card add-plan rise" style="--i:${budgeted.length + 1}" data-act="addBudget">${icon("plus")}<span>Add a budget</span></button>
   </div>
 
-  <div class="sec-head"><h2>Recurring payments</h2><small class="sec-note">On a set date</small></div>
+  <div class="sec-head"><h2>${reps.some((r) => r.amount > 0) ? "Recurring payments &amp; income" : "Recurring payments"}</h2><small class="sec-note">On a set date</small></div>
   <div class="budget-list">
     ${repList.length ? `<div class="card list-card rise" style="--i:${budgeted.length + 2}">${repList.map((r) => repRow(r, refs, sum, month)).join("")}</div>` : ""}
     <button class="card add-plan rise" style="--i:${budgeted.length + 3}" data-act="addRepeat">${icon("plus")}<span>Add a recurring payment</span></button>
@@ -140,10 +140,11 @@ function gaugeArcs(segs, R) {
 function repRow(r, refs, sum, month) {
   const c = refs.cat[r.categoryId];
   const paid = sum.list.some((t) => (t.recurringId === r.id || (r.fromCategory && t.categoryId === r.categoryId)) && t.date <= today());
-  const when = !r.active ? "Paused" : r.next.slice(0, 7) === month ? `Due ${shortDate(r.next)}` : `Next ${shortDate(r.next)}`;
+  const income = r.amount > 0;
+  const when = !r.active ? "Paused" : r.next.slice(0, 7) === month ? `${income ? "Expected" : "Due"} ${shortDate(r.next)}` : `Next ${shortDate(r.next)}`;
   return `<button class="up-row ${r.active ? "" : "off"}" data-act="rep" data-id="${r.id}">
     <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
-    <span class="row-main"><b>${esc(c && r.fromCategory ? c.name : r.payee)}</b><small>Every ${esc(r.every)} · ${esc(when)}${paid ? ` · <span class="pos">paid this month</span>` : ""}</small></span>
+    <span class="row-main"><b>${esc(c && r.fromCategory ? c.name : r.payee)}</b><small>Every ${esc(r.every)} · ${esc(when)}${paid ? ` · <span class="pos">${income ? "received" : "paid"} this month</span>` : ""}</small></span>
     <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from the first one</small>`}</span></button>`;
 }
 
