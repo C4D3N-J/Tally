@@ -68,12 +68,12 @@ export function paceLine(daily, budget, { w = 340, h = 170, upTo = daily.length,
   // tags, most important first; one that would overlap one already placed is dropped
   const tags = [];
   if (cum.length) tags.push({ x: px(li), y: py(cum[li]), text: money0(cum[li]), cls: budget && cum[li] > even(li) ? "neg" : "now" });
-  if (budget && cum.length && li < days - 1) tags.push({ x: px(li), y: py(even(li)), text: "Pace " + money0(even(li)), cls: "pace", below: true });
+  if (budget && cum.length && li < days - 1) tags.push({ x: px(li), y: py(even(li)), text: "Pace " + money0(even(li)), cls: "tag-pace", below: true });
   if (budget) tags.push({ x: 100, y: py(budget), text: "Budget " + money0(budget), cls: "cap" });
   const placed = [];
   for (const t of tags) {
     const wPct = (t.text.length * 6.8 + 12) / 2.75;
-    const above = !t.below && t.y > 18;
+    const above = (!t.below || t.y > 78) && t.y > 18;   // "below" only while there is room above the day labels
     const ty = above ? t.y - 9 : t.y + 9;
     const anchor = t.x < wPct / 2 + 1 ? "l" : t.x > 100 - wPct / 2 - 1 ? "r" : "c";
     const x0 = anchor === "l" ? t.x - 1 : anchor === "r" ? t.x - wPct + 1 : t.x - wPct / 2;

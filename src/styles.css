@@ -940,7 +940,7 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .save-chips .chip:disabled { opacity: .4; }
 
 /* values on the Insights charts */
-.bal-tag.pace { color: var(--ink-2); font-weight: 500; }
+.bal-tag.tag-pace { color: var(--ink-2); font-weight: 500; }
 .bal-tag.cap { color: color-mix(in srgb, var(--bad) 75%, var(--ink-2)); font-weight: 500; }
 .bars { height: calc(var(--h) + 54px); }
 .bar-vals { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: -3px; line-height: 1.15; }
