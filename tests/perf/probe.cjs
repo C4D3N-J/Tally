@@ -41,7 +41,7 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
     return over;
   };
   let fails = 0;
-  for (const r of ["home", "activity", "budgets", "insights", "settings", "settings/categories", "settings/accounts", "settings/recurring"]) {
+  for (const r of ["home", "activity", "budgets", "insights", "insights/report", "settings", "settings/categories", "settings/accounts", "settings/recurring"]) {
     await p.goto(URL + "#/" + r); fails += await measure(r);
   }
   await p.goto(URL + "#/home"); await p.waitForTimeout(1500);

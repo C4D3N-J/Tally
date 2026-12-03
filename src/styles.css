@@ -323,7 +323,9 @@ button:disabled { opacity: .4; cursor: default; }
   background: linear-gradient(90deg, transparent, var(--accent), var(--au-c2), var(--au-c3), transparent); opacity: .9;
 }
 .tab { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; justify-content: center; color: var(--ink-3); transition: color .3s; }
-.tab span { font-size: 11px; font-weight: 600; }
+.tab span { font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center; max-width: 72px; }
+/* a long name (Cumulative insights) wraps onto two smaller lines instead of pushing the bar wider */
+.tab span.two { font-size: 9.5px; }
 .tab .ic { transition: transform .5s var(--au-spring); }
 .tab.on { color: var(--ink); }
 .tab.on .ic { transform: scale(1.08); color: var(--accent-2); }
@@ -480,9 +482,16 @@ button:disabled { opacity: .4; cursor: default; }
 /* ---- budgets ---------------------------------------------------------------------------------------------------- */
 .gauge-card { display: grid; place-items: center; padding: 20px 18px 18px; overflow: hidden; }
 .gauge { width: min(300px, 100%); height: auto; overflow: visible; }
-.gauge-track, .gauge-val { fill: none; stroke-width: 16; stroke-linecap: round; }
+.gauge-track, .gauge-seg { fill: none; stroke-width: 16; stroke-linecap: round; }
 .gauge-track { stroke: var(--track); }
-.gauge-val { stroke-dasharray: var(--c); stroke-dashoffset: var(--c); transition: stroke-dashoffset 1.6s cubic-bezier(.2, .9, .2, 1) .1s; }
+/* one stretch per run of spending, in its category's colour; they draw in one after another like a single stroke */
+.gauge-seg { stroke-dasharray: var(--len) 999; stroke-dashoffset: var(--len); opacity: 0;
+  transition: stroke-dashoffset var(--t) linear var(--d), opacity 0s linear var(--d); }
+.gauge.in .gauge-seg { stroke-dashoffset: 0; opacity: 1; }
+.gauge-tag { opacity: 0; transition: opacity .35s ease var(--d); }
+.gauge.in .gauge-tag { opacity: 1; }
+.gauge-tag circle { fill: color-mix(in srgb, var(--bg) 55%, transparent); }
+.gauge-tag text { font-size: 9.5px; text-anchor: middle; dominant-baseline: central; }
 .gauge-pace { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; opacity: .8; }
 .gauge-center { margin-top: -62px; text-align: center; display: grid; gap: 2px; position: relative; z-index: 1; }
 .gauge-num { font-size: 38px; font-weight: 780; letter-spacing: -.03em; }
@@ -682,7 +691,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* ---- page swaps (fx.js swapViews) and refreshes ------------------------------------------------------------ */
 /* A refresh after a save or delete lands settled: no entrance replays, charts already drawn. */
 .still .rise, .still .row-wrap, .still .ring-card, .still .cat-pick, .still .legend li { animation: none !important; }
-.still .ring-val, .still .meter-fill, .still .liquid-fill, .still .gauge-val, .still .bar, .still .dow i,
+.still .ring-val, .still .meter-fill, .still .liquid-fill, .still .gauge-seg, .still .gauge-tag, .still .bar, .still .dow i,
 .still .payee-row i, .still .pace-line, .still .pace-area, .still .pace-dot, .still .donut-seg { transition: none !important; }
 .still .donut.in .donut-seg { animation: none !important; }
 
@@ -822,3 +831,43 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .pick-two { display: grid; gap: 10px; }
 .pick-two .btn { flex-direction: column; align-items: flex-start; text-align: left; height: auto; padding: 14px 16px; gap: 4px; white-space: normal; }
 .pick-two .btn small { font-weight: 500; font-size: 12.5px; opacity: .8; line-height: 1.35; }
+
+/* ---- cumulative insights + cash report ---------------------------------------------------------------------- */
+.report-cta { width: 100%; margin: 0 0 12px; }
+.bal-proj { fill: none; stroke: var(--au-c3); stroke-width: 2; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .6s ease 1.4s; }
+.pace.in .bal-proj { opacity: .7; }
+.bal-line { stroke: var(--au-c3); }
+.still .bal-proj { transition: none !important; }
+.bal-flow { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; color: var(--ink-3); }
+.bal-flow b { color: var(--ink); }
+.cr-intro { margin: 0 8px 14px; }
+.cr-month { margin-bottom: 18px; }
+/* the one sticky bar: follows the scroll, showing the day at the top and its month */
+.cr-bar {
+  position: sticky; top: 0; z-index: 4; margin: 0 -16px 8px; padding: calc(var(--sat) + 8px) 20px 10px; display: grid; gap: 4px;
+  background: var(--bg); border-bottom: 1px solid var(--au-rim);
+}
+.cr-brow { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.cr-bday { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.cr-bday small { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+.cr-bbal { font-size: 26px; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* each month opens with its own summary */
+.cr-mhead { display: grid; gap: 4px; padding: 14px 4px 6px; border-top: 1px solid var(--au-rim); margin-top: 6px; }
+.cr-month:first-child .cr-mhead { border-top: 0; margin-top: 0; }
+.cr-mrow { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.cr-mname { font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+.cr-mend { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; text-align: right; }
+.cr-mend small { color: var(--ink-3); font-size: 11px; font-weight: 600; }
+.cr-mend b { font-size: 20px; font-weight: 760; font-variant-numeric: tabular-nums; }
+.cr-mflow { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cr-mflow b { color: var(--ink-2); }
+/* days off screen aren't drawn (their emoji included) until you scroll near them */
+.cr-day { content-visibility: auto; contain-intrinsic-size: auto 130px; margin-bottom: 6px; }
+.cr-dhead { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: 8px 6px 4px; font-size: 13px; font-weight: 650; color: var(--ink-3); }
+.cr-bal { color: var(--ink); font-size: 15px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.cr-items { border-radius: 18px; background: var(--au-glass); border: 1px solid var(--au-rim); padding: 4px; }
+.cr-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 14px; }
+.cr-item.is-proj { opacity: .72; }
+.cr-day.is-ahead .cr-bal { color: var(--ink-2); }
+.row-ic.sm { width: 34px; height: 34px; border-radius: 11px; font-size: 16px; }
+.sched.low { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }

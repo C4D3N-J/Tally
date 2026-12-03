@@ -22,8 +22,7 @@ export async function render(view, ctx) {
   const isNow = month === thisMonth();
   const { days } = monthBounds(month);
   const pace = isNow ? new Date().getDate() / days : 1;
-  const frac = total ? spentIn / total : 0;
-  const R = 92, C = Math.PI * R;
+  const R = 92;
   const repList = [...reps.filter((r) => r.amount <= 0), ...reps.filter((r) => r.amount > 0)];
 
   view.innerHTML = `
@@ -36,9 +35,8 @@ export async function render(view, ctx) {
 
   <section class="card gauge-card tilt rim rise" style="--i:0">
     <svg class="gauge" viewBox="0 0 220 124" aria-hidden="true">
-      <defs><linearGradient id="gaugeGrad" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset=".6" stop-color="var(--au-c2)"/><stop offset="1" stop-color="${frac > 1 ? "var(--bad)" : "var(--au-c3)"}"/></linearGradient></defs>
       <path class="gauge-track" d="M18 112 A ${R} ${R} 0 0 1 202 112"/>
-      <path class="gauge-val" d="M18 112 A ${R} ${R} 0 0 1 202 112" stroke="url(#gaugeGrad)" style="--c:${C.toFixed(1)};--off:${(C * (1 - Math.min(1, frac))).toFixed(1)}"/>
+      ${gaugeArcs(gaugeSegments(sum.list, planned, refs.cat, total ? Math.min(1, spentIn / total) : 0), R)}
       ${total && isNow ? `<line class="gauge-pace" x1="110" y1="${112 - R + 9}" x2="110" y2="${112 - R - 9}" transform="rotate(${-90 + 180 * pace} 110 112)"/>` : ""}
     </svg>
     <div class="gauge-center">
@@ -67,7 +65,7 @@ export async function render(view, ctx) {
 
   drawIn(view);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const g = view.querySelector(".gauge-val"); if (g) g.style.strokeDashoffset = g.style.getPropertyValue("--off");
+    view.querySelector(".gauge")?.classList.add("in");
     view.querySelectorAll(".liquid").forEach((l) => l.classList.add("in"));
   }));
 
@@ -90,6 +88,53 @@ export async function render(view, ctx) {
       else (await import("./settings.js")).editRecurring(ctx, r, el);
     },
   });
+}
+
+// ---- the gauge: filled in the order the money went, each stretch in its category's colour ------------------------
+// Spending in planned categories, oldest first, with back-to-back spends in the same category joined into one stretch.
+// Each stretch is as long as its share of what's gone; the whole fill is what's gone over what's planned (full when
+// over plan). Neighbouring colours blend into each other, and a stretch long enough carries its category's emoji, so
+// two categories that share a colour can still be told apart.
+function gaugeSegments(list, planned, cats, fill) {
+  const runs = [];
+  const spends = list.filter((t) => t.amount < 0 && !t.transfer && planned.has(t.categoryId) && cats[t.categoryId])
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const t of spends) {
+    const last = runs.at(-1);
+    if (last && last.id === t.categoryId) last.v -= t.amount;
+    else runs.push({ id: t.categoryId, v: -t.amount, color: cats[t.categoryId].color, emoji: cats[t.categoryId].emoji });
+  }
+  const gross = runs.reduce((s, r) => s + r.v, 0);
+  if (!gross || fill <= 0) return [];
+  let f = 0;
+  return runs.map((r) => { const f0 = f; f += (r.v / gross) * fill; return { ...r, f0, f1: f }; }).filter((s) => s.f1 - s.f0 > 1e-4);
+}
+
+/** Mix two colours half and half (hex in, hex out; anything else is left to CSS). */
+function mix(a, b) {
+  const hex = (c) => { const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ""); if (!m) return null; let h = m[1]; if (h.length === 3) h = [...h].map((x) => x + x).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const x = hex(a), y = hex(b);
+  if (!x || !y) return `color-mix(in oklab, ${a}, ${b})`;
+  return "#" + x.map((v, i) => Math.round((v + y[i]) / 2).toString(16).padStart(2, "0")).join("");
+}
+
+function gaugeArcs(segs, R) {
+  if (!segs.length) return "";
+  const P = (f) => { const a = Math.PI * (1 - f); return [110 + R * Math.cos(a), 112 - R * Math.sin(a)].map((v) => +v.toFixed(2)); };
+  // draw in like one stroke that slows at the end: each stretch gets its slice of the time (ease-out cubic)
+  const end = segs.at(-1).f1, T = 1.5, at = (f) => 1 - Math.cbrt(1 - f / end);
+  let defs = "", arcs = "", tags = "";
+  segs.forEach((s, i) => {
+    const [x0, y0] = P(s.f0), [x1, y1] = P(s.f1), [mx, my] = P((s.f0 + s.f1) / 2);
+    const len = Math.PI * R * (s.f1 - s.f0);
+    const from = i ? mix(segs[i - 1].color, s.color) : s.color, to = i < segs.length - 1 ? mix(s.color, segs[i + 1].color) : s.color;
+    const d = (0.1 + T * at(s.f0)).toFixed(3), t = Math.max(0.05, T * (at(s.f1) - at(s.f0))).toFixed(3);
+    defs += `<linearGradient id="gseg${i}" gradientUnits="userSpaceOnUse" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}">
+      <stop offset="0" style="stop-color:${esc(from)}"/><stop offset=".5" style="stop-color:${esc(s.color)}"/><stop offset="1" style="stop-color:${esc(to)}"/></linearGradient>`;
+    arcs += `<path class="gauge-seg" d="M${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1}" stroke="url(#gseg${i})" style="--len:${len.toFixed(2)};--d:${d}s;--t:${t}s"/>`;
+    if (len >= 20) tags += `<g class="gauge-tag" style="--d:${(+d + +t).toFixed(3)}s"><circle cx="${mx}" cy="${my}" r="7.4"/><text x="${mx}" y="${(my + 0.6).toFixed(2)}">${esc(s.emoji)}</text></g>`;
+  });
+  return `<defs>${defs}</defs>${arcs}${tags}`;
 }
 
 function repRow(r, refs, sum, month) {

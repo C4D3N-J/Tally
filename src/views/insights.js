@@ -1,13 +1,20 @@
-import { monthSummary } from "../db.js";
-import { esc, money, monthName, shiftMonth, thisMonth } from "../fmt.js";
-import { donut, bars, paceLine, drawIn } from "../charts.js";
+import { monthSummary, cashTimelineData } from "../db.js";
+import { esc, money, monthName, shiftMonth, thisMonth, today, shortDate } from "../fmt.js";
+import { donut, bars, paceLine, balanceLine, drawIn } from "../charts.js";
+import { dailyBalances, lowestFrom } from "../cash.js";
 import { icon, actions } from "../ui.js";
 import { countUp, buzz } from "../fx.js";
 
-export async function render(view, ctx) {
+export async function render(view, ctx, sub) {
+  if (sub === "report") return (await import("./report.js")).render(view, ctx);
   const { refs, month } = ctx;
   const isNow = month === thisMonth();
-  const sum = await monthSummary(month);
+  const [sum, cash] = await Promise.all([monthSummary(month), cashTimelineData()]);
+  // the running balance: where it is today, the lowest it's expected to get (through the end of next month), and this month's line
+  const { low, now } = lowestFrom(cash.months, today());
+  const cm = cash.months.find((m) => m.key === month);
+  const balVals = cm ? dailyBalances(cm) : [];
+  const balUpTo = month < thisMonth() ? balVals.length : isNow ? new Date().getDate() : 0;
   const months = [];
   for (let i = 5; i >= 0; i--) months.push(shiftMonth(month, -i));
   const hist = await Promise.all(months.map((k) => monthSummary(k)));
@@ -45,12 +52,28 @@ export async function render(view, ctx) {
   const dowMax = Math.max(1, ...dow);
 
   view.innerHTML = `
-  <header class="top"><div class="top-titles"><small class="eyebrow">Where it went</small><h1 class="title-glow">Insights</h1></div></header>
+  <header class="top"><div class="top-titles"><small class="eyebrow">Where it went, where it's going</small><h1 class="title-glow title-long">Cumulative insights</h1></div></header>
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
+
+  <div class="stat-grid">
+    <div class="card stat tilt rise" style="--i:0"><small>Cash now</small><b data-n="${now}" class="${now < 0 ? "neg" : ""}">${money(0, { whole: true })}</b>
+      <span class="delta">all accounts, today</span></div>
+    <div class="card stat tilt rise" style="--i:0"><small>Lowest ahead</small><b data-n="${low.bal}" class="${low.bal < 0 ? "neg" : low.bal < now ? "" : "pos"}">${money(0, { whole: true })}</b>
+      <span class="delta">${low.date === today() ? "today: nothing lower expected" : `on ${esc(shortDate(low.date))}`}</span></div>
+  </div>
+
+  ${cm ? `<section class="card rise" style="--i:1">
+    <div class="sec-head in-card"><h2>Balance</h2><small>${cm.key >= thisMonth() && balUpTo < balVals.length ? "dashed: expected" : "end of each day"}</small></div>
+    ${balanceLine(balVals, { upTo: balUpTo })}
+    <div class="axis"><span>1</span><span>${Math.round(balVals.length / 2)}</span><span>${balVals.length}</span></div>
+    <div class="bal-flow"><span>In with <b>${money(cm.start, { whole: true })}</b></span><span class="pos">+${money(cm.income, { whole: true })}</span><span>−${money(cm.spent, { whole: true })}</span><span>Left <b class="${cm.end < 0 ? "neg" : ""}">${money(cm.end, { whole: true })}</b></span></div>
+  </section>` : ""}
+
+  <button class="btn btn-primary btn-big report-cta rise" style="--i:1" data-act="report">${icon("trend")}<span>See cumulative report</span></button>
 
   <div class="stat-grid">
     <div class="card stat tilt rise" style="--i:0"><small>Spent</small><b data-n="${sum.spent}">${money(0, { whole: true })}</b>
@@ -97,6 +120,7 @@ export async function render(view, ctx) {
   actions(view, {
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
+    report: () => ctx.go("insights/report"),
     slice: (el) => {
       const i = +el.dataset.i;
       picked = picked === i ? null : i;

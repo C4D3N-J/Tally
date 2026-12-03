@@ -1,6 +1,6 @@
 // Everything lives on the phone, in IndexedDB (via Dexie). Amounts are integer cents: negative = money out.
 import Dexie from "dexie";
-import { today, addPeriod, monthBounds, iso } from "./fmt.js";
+import { today, addPeriod, monthBounds, iso, shiftMonth } from "./fmt.js";
 import { ruleKey } from "./csv.js";
 
 export const db = new Dexie("tally");
@@ -119,6 +119,22 @@ export async function balances() {
   });
   const out = accounts.map((a) => ({ ...a, balance: (a.opening || 0) + (sums[a.id] || 0) }));
   return { accounts: out, total: out.filter((a) => !a.archived).reduce((s, a) => s + a.balance, 0), scheduled };
+}
+
+/**
+ * Everything the cash report needs: the accounts' opening total, every transaction, and the repeating payments
+ * expected between tomorrow and the end of next month. Archived accounts are left out, like the Home balance.
+ */
+export async function cashTimelineData() {
+  const { projectRecurring, cashTimeline } = await import("./cash.js");
+  const [accounts, txns, reps] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray()]);
+  const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
+  const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
+  const toMonth = shiftMonth(today().slice(0, 7), 1);
+  const until = monthBounds(toMonth).end;
+  const projected = projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until);
+  const items = [...txns.filter((t) => live.has(t.accountId)), ...projected];
+  return { months: cashTimeline({ opening, items, toMonth }), opening };
 }
 
 // ---- writes -----------------------------------------------------------------------------------------------------

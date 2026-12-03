@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cashTimeline, projectRecurring, dailyBalances, lowestFrom } from "../src/cash.js";
+
+const t = (id, date, amount, extra = {}) => ({ id, date, amount, ...extra });
+
+test("months carry the balance: start + income - spending = end", () => {
+  const months = cashTimeline({
+    opening: 100000,
+    items: [t(1, "2026-11-23", 2000000), t(2, "2026-12-01", -500000), t(3, "2026-12-01", -20000), t(4, "2026-12-02", -5000)],
+    toMonth: "2026-12",
+  });
+  assert.deepEqual(months.map((m) => m.key), ["2026-11", "2026-12"]);
+  const [nov, dec] = months;
+  assert.equal(nov.start, 100000);
+  assert.equal(nov.end, 2100000);
+  assert.equal(dec.start, 2100000);
+  assert.equal(dec.spent, 525000);
+  assert.equal(dec.end, 2100000 - 525000);
+  // Dec 2nd: everything that came in, minus everything gone, at that point
+  assert.equal(dec.days[0].end, 2100000 - 520000);
+  assert.equal(dec.days[1].end, 2100000 - 525000);
+  assert.deepEqual(dec.low, { date: "2026-12-02", bal: 1575000 });
+});
+
+test("empty months in between still appear and carry the balance", () => {
+  const months = cashTimeline({ opening: 0, items: [t(1, "2026-09-10", 1000), t(2, "2026-12-01", -100)], toMonth: "2026-12" });
+  assert.deepEqual(months.map((m) => [m.key, m.start, m.end]), [["2026-09", 0, 1000], ["2026-10", 1000, 1000], ["2026-11", 1000, 1000], ["2026-12", 1000, 900]]);
+});
+
+test("transfers move the balance but aren't income or spending", () => {
+  const [m] = cashTimeline({ opening: 0, items: [t(1, "2026-12-05", -1000, { transfer: true }), t(2, "2026-12-05", 300)], toMonth: "2026-12" });
+  assert.equal(m.spent, 0);
+  assert.equal(m.income, 300);
+  assert.equal(m.end, -700);
+});
+
+test("repeating payments are projected after today up to the horizon", () => {
+  const reps = [
+    { id: 1, active: 1, amount: -150000, every: "month", next: "2026-12-25", categoryId: 3, accountId: 1, payee: "Rent" },
+    { id: 2, active: 1, amount: 2000000, every: "month", next: "2026-12-23", categoryId: 9, accountId: 1, payee: "Salary" },
+    { id: 3, active: 0, amount: -999, every: "week", next: "2026-12-10", accountId: 1 },
+    { id: 4, active: 1, amount: 0, every: "week", next: "2026-12-10", accountId: 1 },
+  ];
+  const p = projectRecurring(reps, "2026-12-03", "2027-01-31");
+  assert.deepEqual(p.map((x) => [x.payee, x.date]).sort(), [["Rent", "2026-12-25"], ["Rent", "2027-01-25"], ["Salary", "2026-12-23"], ["Salary", "2027-01-23"]]);
+  assert.ok(p.every((x) => x.projected));
+});
+
+test("daily balances and the lowest point ahead", () => {
+  const months = cashTimeline({
+    opening: 50000,
+    items: [t(1, "2026-12-01", -20000), t(2, "2026-12-10", -25000, { projected: true }), t(3, "2026-12-23", 300000, { projected: true })],
+    toMonth: "2026-12",
+  });
+  const daily = dailyBalances(months[0]);
+  assert.equal(daily.length, 31);
+  assert.equal(daily[0], 30000);
+  assert.equal(daily[5], 30000);
+  assert.equal(daily[9], 5000);
+  assert.equal(daily[30], 305000);
+  assert.deepEqual(lowestFrom(months, "2026-12-03"), { now: 30000, low: { date: "2026-12-10", bal: 5000 } });
+});

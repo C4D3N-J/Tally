@@ -1,0 +1,82 @@
+// The cumulative cash timeline behind the cash report and the Insights balance chart.
+// Starting from what the accounts opened with, it walks every transaction in date order and keeps a running balance,
+// month by month and day by day. Repeating payments that haven't come due yet are added as "expected" items, so the
+// days ahead show how low the balance will get before the next pay day.
+// Pure functions (no database), so they can be tested in node.
+import { addPeriod, monthBounds, shiftMonth } from "./fmt.js";
+
+/** The expected future runs of each active repeating payment, after `after` and up to `until` (both "YYYY-MM-DD"). */
+export function projectRecurring(reps, after, until) {
+  const out = [];
+  for (const r of reps) {
+    if (!r.active || !r.amount || !r.next) continue;
+    let d = r.next, guard = 0;
+    while (d <= until && guard++ < 400) {
+      if (d > after) out.push({ id: `p${r.id}-${d}`, date: d, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId,
+        payee: r.payee, recurringId: r.id, projected: true });
+      d = addPeriod(d, r.every);
+    }
+  }
+  return out;
+}
+
+/**
+ * Build the timeline. opening: cents the accounts started with. items: transactions plus projected items.
+ * Returns months from the first item (or `fromMonth`) to `toMonth`, each:
+ *   { key, start, income, spent, end, low: { date, bal } | null, days: [{ date, items, income, spent, end }] }
+ * `start` is what you came into the month with, `end` what's left after its last day. Days list only days with items.
+ * Transfers (t.transfer) move the balance but aren't counted as income or spending.
+ */
+export function cashTimeline({ opening = 0, items = [], toMonth, fromMonth }) {
+  const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date) || (a.projected === b.projected ? 0 : a.projected ? 1 : -1) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+  const first = fromMonth || sorted[0]?.date.slice(0, 7) || toMonth;
+  const last = [toMonth, sorted.at(-1)?.date.slice(0, 7)].filter(Boolean).sort().at(-1);
+  const months = [];
+  let bal = opening, i = 0;
+  // anything before the first month (when fromMonth cuts the start) still counts towards the balance
+  while (i < sorted.length && sorted[i].date.slice(0, 7) < first) bal += sorted[i++].amount;
+  for (let key = first; key <= last; key = shiftMonth(key, 1)) {
+    const { end: monthEnd } = monthBounds(key);
+    const m = { key, start: bal, income: 0, spent: 0, end: bal, low: null, days: [] };
+    while (i < sorted.length && sorted[i].date <= monthEnd) {
+      const date = sorted[i].date;
+      const day = { date, items: [], income: 0, spent: 0, end: 0 };
+      while (i < sorted.length && sorted[i].date === date) {
+        const t = sorted[i++];
+        day.items.push(t);
+        bal += t.amount;
+        if (t.transfer) continue;
+        if (t.amount > 0) day.income += t.amount; else day.spent -= t.amount;
+      }
+      day.end = bal;
+      m.income += day.income; m.spent += day.spent;
+      if (!m.low || bal < m.low.bal) m.low = { date, bal };
+      m.days.push(day);
+    }
+    m.end = bal;
+    months.push(m);
+  }
+  return months;
+}
+
+/** End-of-day balance for every day of one month of the timeline (days without items carry the balance forward). */
+export function dailyBalances(month) {
+  const { days } = monthBounds(month.key);
+  const out = new Array(days);
+  let bal = month.start, j = 0;
+  for (let d = 1; d <= days; d++) {
+    while (j < month.days.length && +month.days[j].date.slice(8) === d) bal = month.days[j++].end;
+    out[d - 1] = bal;
+  }
+  return out;
+}
+
+/** The lowest end-of-day balance from `from` (inclusive) onwards, with its date; and the balance at the end of `from`. */
+export function lowestFrom(months, from) {
+  const days = months.flatMap((m) => m.days);
+  let now = months[0]?.start ?? 0;
+  for (const d of days) if (d.date <= from) now = d.end;
+  let low = { date: from, bal: now };
+  for (const d of days) if (d.date > from && d.end < low.bal) low = { date: d.date, bal: d.end };
+  return { low, now };
+}

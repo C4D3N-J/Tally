@@ -19,7 +19,7 @@ const views = {
   settings: () => import("./views/settings.js"),
 };
 const ORDER = ["home", "activity", "budgets", "insights", "settings"];
-const TABS = [["home", "home", "Home"], ["activity", "list", "Activity"], ["budgets", "target", "Budgets"], ["insights", "pie", "Insights"]];
+const TABS = [["home", "home", "Home"], ["activity", "list", "Activity"], ["budgets", "target", "Budgets"], ["insights", "trend", "Cumulative insights"]];
 
 const root = document.documentElement;
 const app = document.getElementById("app");
@@ -106,7 +106,7 @@ function shell() {
   fab.addEventListener("click", (e) => { if (lp === null) { e.stopImmediatePropagation(); lp = undefined; } }, true);
 }
 function tab([key, ic, label]) {
-  return `<button class="tab" data-tab="${key}" aria-label="${label}">${icon(ic)}<span>${label}</span></button>`;
+  return `<button class="tab" data-tab="${key}" aria-label="${label}">${icon(ic)}<span class="${label.length > 12 ? "two" : ""}">${label}</span></button>`;
 }
 function moveBlob(route) {
   const nav = app.querySelector(".tabbar");

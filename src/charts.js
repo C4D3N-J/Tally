@@ -65,6 +65,31 @@ export function paceLine(daily, budget, { w = 340, h = 150, upTo = daily.length 
   </svg>`;
 }
 
+/** Running balance through a month: a solid line for the days that have happened, dashed for what's expected.
+ *  vals: end-of-day balance in cents per day. upTo: how many days have happened. A zero line shows if it dips below. */
+export function balanceLine(vals, { w = 340, h = 150, upTo = vals.length } = {}) {
+  const days = vals.length;
+  const lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+  const pad = (hi - lo) * 0.08 || 1;
+  const X = (i) => (i / Math.max(1, days - 1)) * (w - 8) + 4;
+  const Y = (v) => h - 6 - ((v - lo + pad) / (hi - lo + pad * 2)) * (h - 16);
+  const pt = (v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
+  const done = vals.slice(0, upTo), ahead = vals.slice(Math.max(0, upTo - 1));
+  const line = done.length ? "M" + done.map(pt).join(" L") : "";
+  const area = done.length ? `M${X(0)},${h} L${done.map(pt).join(" L")} L${X(done.length - 1).toFixed(1)},${h} Z` : "";
+  const proj = upTo < days ? "M" + ahead.map((v, i) => pt(v, i + Math.max(0, upTo - 1))).join(" L") : "";
+  const last = done.length ? { x: X(done.length - 1), y: Y(done.at(-1)) } : null;
+  return `<svg class="pace bal" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <defs><linearGradient id="balFill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="var(--au-c3)" stop-opacity=".4"/><stop offset="1" stop-color="var(--au-c3)" stop-opacity="0"/></linearGradient></defs>
+    ${lo < 0 ? `<line class="pace-cap" x1="0" x2="${w}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}"/>` : ""}
+    <path class="pace-area" d="${area}" fill="url(#balFill)"/>
+    ${proj ? `<path class="bal-proj" d="${proj}"/>` : ""}
+    <path class="pace-line bal-line" d="${line}" pathLength="1"/>
+    ${last ? `<circle class="pace-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="4.5"/>` : ""}
+  </svg>`;
+}
+
 /** Tiny sparkline for a list row. */
 export function spark(values, color = "var(--accent)", { w = 80, h = 26 } = {}) {
   if (values.length < 2) return "";
