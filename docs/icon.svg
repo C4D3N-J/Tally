@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="ilbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14204a"/><stop offset="1" stop-color="#160f33"/></linearGradient>
+    <linearGradient id="ilr1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0"/><stop offset=".3" stop-color="#8b5cf6"/><stop offset=".6" stop-color="#34d399"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ilr2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399" stop-opacity="0"/><stop offset=".45" stop-color="#5eead4"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></linearGradient>
+    <radialGradient id="ilglow"><stop offset="0" stop-color="#5eead4" stop-opacity=".35"/><stop offset="1" stop-color="#5eead4" stop-opacity="0"/></radialGradient>
+    <clipPath id="iltile"><rect x="4" y="4" width="56" height="56" rx="16"/></clipPath>
+  </defs>
+  
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#ilbg)"/>
+  <g clip-path="url(#iltile)" fill="none" stroke-linecap="round">
+    <g>
+      <path d="M-6 44C14 40 24 30 36 30S56 20 72 10" stroke="url(#ilr1)" stroke-width="14" opacity=".18"/>
+      <path d="M-6 44C14 40 24 30 36 30S56 20 72 10" stroke="url(#ilr1)" stroke-width="6" opacity=".45"/>
+      <path d="M10 70C20 52 34 46 44 36S58 18 70 4" stroke="url(#ilr2)" stroke-width="10" opacity=".2"/>
+      <path d="M10 70C20 52 34 46 44 36S58 18 70 4" stroke="url(#ilr2)" stroke-width="3.5" opacity=".5"/>
+    </g>
+    <circle cx="14" cy="13" r=".5" fill="#fff" opacity=".6"/><circle cx="50" cy="50" r=".5" fill="#fff" opacity=".5"/><circle cx="53" cy="27" r=".4" fill="#fff" opacity=".5"/>
+  </g>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="15.5" fill="none" stroke="#fff" stroke-opacity=".28"/>
+  <rect x="4.5" y="4.5" width="55" height="27" rx="15.5" fill="#fff" opacity=".05"/>
+  <g fill="none" stroke="#5eead4" stroke-width="4.5" stroke-opacity=".28" stroke-linecap="round" stroke-linejoin="round"><path d="M15.7 23.5V16H47.3L42.4 23.5H36.2V46.5H27.6V23.5Z"/><path d="M48.3 16V23.5H43.4Z"/><path d="M19.8 20.4H35.8M31.9 20.4V45.3"/><path d="M25.3 39.8L38.6 30.1"/></g>
+  <g fill="none" stroke="#a7f3d0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.7 23.5V16H47.3L42.4 23.5H36.2V46.5H27.6V23.5Z"/><path d="M48.3 16V23.5H43.4Z"/><path d="M19.8 20.4H35.8M31.9 20.4V45.3"/><path d="M25.3 39.8L38.6 30.1"/></g>
+</svg>
