@@ -57,26 +57,26 @@ export async function ensureSeeded() {
 }
 
 // ---- reads ------------------------------------------------------------------------------------------------------
-// A monthly payment and a budget are the same promise: money that goes out each month. So an expense category with
-// an active repeating payment always has a budget of at least what that payment comes to in a month. A budget made
-// this way is marked `budgetAuto` and follows the payment. One you set yourself (on the Budgets page) is left alone.
+// The month's plan has two kinds of money going out:
+//   budgets   - what you expect to spend in a category over the month, on no particular day (Groceries R500);
+//   recurring - payments on a set date (debit orders, subscriptions), counted at what they come to in a month.
+// They're kept apart. (v0.1.20 briefly gave repeating categories a budget of their own, marked `budgetAuto`;
+// undoAutoBudgets clears those so the payments show as recurring payments again.)
 const PER_MONTH = { week: 52 / 12, fortnight: 26 / 12, month: 1, year: 1 / 12 };
 export const perMonth = (amount, every) => Math.round(Math.abs(amount) * (PER_MONTH[every] ?? 1));
-export async function syncRepeatBudgets() {
-  const reps = await db.recurring.filter((r) => !!r.active && r.amount < 0 && r.categoryId != null).toArray();
-  const planned = {};
-  for (const r of reps) planned[r.categoryId] = (planned[r.categoryId] || 0) + perMonth(r.amount, r.every);
-  const cats = await db.categories.toArray();
-  for (const c of cats) {
-    if (c.kind !== "expense") continue;
-    const p = planned[c.id] || 0;
-    if (p && (!c.budget || c.budgetAuto) && c.budget !== p) await db.categories.update(c.id, { budget: p, budgetAuto: 1 });
-    else if (!p && c.budgetAuto) await db.categories.update(c.id, { budget: 0, budgetAuto: 0 });
-  }
+async function undoAutoBudgets() {
+  const auto = await db.categories.filter((c) => !!c.budgetAuto).toArray();
+  for (const c of auto) await db.categories.update(c.id, { budget: 0, budgetAuto: 0 });
+}
+export async function monthPlan(categories) {
+  const budgets = categories.filter((c) => c.kind === "expense" && c.budget > 0).reduce((s, c) => s + c.budget, 0);
+  const reps = await db.recurring.filter((r) => !!r.active && r.amount < 0).toArray();
+  const recurring = reps.reduce((s, r) => s + perMonth(r.amount, r.every), 0);
+  return { budgets, recurring, total: budgets + recurring, reps };
 }
 
 export async function loadRefs() {
-  await syncRepeatBudgets();
+  await undoAutoBudgets();
   const [categories, accounts] = await Promise.all([db.categories.orderBy("order").toArray(), db.accounts.toArray()]);
   return {
     categories, accounts,
@@ -160,8 +160,11 @@ export async function postDueRecurring() {
   return n;
 }
 
+/** What's coming: the next of each repeating payment, plus anything you've added with a future date. */
 export async function upcoming(limit = 5) {
-  return (await db.recurring.orderBy("next").filter((r) => r.active).toArray()).slice(0, limit);
+  const reps = await db.recurring.orderBy("next").filter((r) => r.active).toArray();
+  const later = (await db.txns.where("date").above(today()).toArray()).map((t) => ({ ...t, next: t.date, scheduled: true }));
+  return [...reps, ...later].sort((a, b) => a.next.localeCompare(b.next)).slice(0, limit);
 }
 
 // ---- backup -----------------------------------------------------------------------------------------------------

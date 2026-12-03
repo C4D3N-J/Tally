@@ -229,7 +229,7 @@ async function renderRecurring(view, ctx) {
   });
 }
 
-function editRecurring(ctx, r, from) {
+export function editRecurring(ctx, r, from) {
   const { refs } = ctx;
   const st = { payee: r?.payee || "", kind: r && r.amount > 0 ? "income" : "expense", amount: r ? Math.abs(r.amount) / 100 : "", categoryId: r?.categoryId || null,
     accountId: r?.accountId || refs.accounts[0]?.id, every: r?.every || "month", next: r?.next || today(), active: r ? r.active : 1 };

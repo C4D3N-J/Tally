@@ -1,26 +1,33 @@
-import { db, monthSummary, perMonth, postDueRecurring } from "../db.js";
-import { esc, money, monthName, monthBounds, thisMonth, currencySymbol, today, addPeriod } from "../fmt.js";
-import { linkedRepeat } from "./category.js";
+import { db, monthSummary, monthPlan } from "../db.js";
+import { esc, money, monthName, monthBounds, thisMonth, currencySymbol, today, shortDate } from "../fmt.js";
+import { editCategory } from "./category.js";
+import { pickSheet } from "../pickers.js";
 import { icon, actions, sheet, toast } from "../ui.js";
-import { countUp, sparksAt, buzz, confetti, shake } from "../fx.js";
+import { sparksAt, buzz } from "../fx.js";
 import { drawIn } from "../charts.js";
 
+// Budgets & recurring payments: the month's plan. Budgets are money you expect to spend in a category at some point
+// in the month (Groceries R500). Recurring payments go out on a set date (debit orders, subscriptions). The gauge
+// adds both up: what you've planned to spend this month, and how much of it has gone.
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const sum = await monthSummary(month);
+  const [sum, plan, reps] = await Promise.all([monthSummary(month), monthPlan(refs.categories), db.recurring.orderBy("next").toArray()]);
   const expense = refs.categories.filter((c) => c.kind === "expense");
   const budgeted = expense.filter((c) => c.budget > 0);
-  const loose = expense.filter((c) => !c.budget);
-  const total = budgeted.reduce((s, c) => s + c.budget, 0);
-  const spentIn = budgeted.reduce((s, c) => s - (sum.byCat[c.id] || 0), 0);
+  const repCats = new Set(reps.filter((r) => r.active).map((r) => r.categoryId));
+  const loose = expense.filter((c) => !c.budget && !repCats.has(c.id));
+  const total = plan.total;
+  const planned = new Set([...budgeted.map((c) => c.id), ...[...repCats]]);
+  const spentIn = [...planned].reduce((s, id) => s - Math.min(0, sum.byCat[id] || 0), 0);
   const isNow = month === thisMonth();
   const { days } = monthBounds(month);
   const pace = isNow ? new Date().getDate() / days : 1;
   const frac = total ? spentIn / total : 0;
   const R = 92, C = Math.PI * R;
+  const repList = [...reps.filter((r) => r.amount <= 0), ...reps.filter((r) => r.amount > 0)];
 
   view.innerHTML = `
-  <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow">Budgets</h1></div></header>
+  <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow title-long">Budgets &amp; recurring payments</h1></div></header>
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
@@ -35,21 +42,29 @@ export async function render(view, ctx) {
       ${total && isNow ? `<line class="gauge-pace" x1="110" y1="${112 - R + 9}" x2="110" y2="${112 - R - 9}" transform="rotate(${-90 + 180 * pace} 110 112)"/>` : ""}
     </svg>
     <div class="gauge-center">
-      <small class="eyebrow">${total ? (spentIn > total ? "Over by" : "Left") : "No budgets yet"}</small>
-      <b class="gauge-num" data-v0="0">${money(0, { whole: true })}</b>
-      <small>${total ? `${money(spentIn, { whole: true })} of ${money(total, { whole: true })}` : "Tap a category to set one"}</small>
+      <small class="eyebrow">${total ? "Planned this month" : "Nothing planned yet"}</small>
+      <b class="gauge-num">${money(-total, { whole: true })}</b>
+      <small>${total ? (spentIn > total ? `${money(spentIn - total, { whole: true })} over plan` : `${money(spentIn, { whole: true })} gone · ${money(total - spentIn, { whole: true })} to go`) : "Add a budget or a recurring payment"}</small>
     </div>
+    ${total ? `<div class="plan-split"><span><i class="dot-b"></i>Budgets <b>${money(plan.budgets, { whole: true })}</b></span><span><i class="dot-r"></i>Recurring <b>${money(plan.recurring, { whole: true })}</b></span></div>` : ""}
   </section>
 
+  <div class="sec-head"><h2>Budgets</h2><small class="sec-note">Any day in the month</small></div>
   <div class="budget-list">
     ${budgeted.map((c, i) => card(c, -(sum.byCat[c.id] || 0), pace, i)).join("")}
+    <button class="card add-plan rise" style="--i:${budgeted.length + 1}" data-act="addBudget">${icon("plus")}<span>Add a budget</span></button>
   </div>
-  ${loose.length ? `<div class="sec-head"><h2>No budget</h2></div>
-  <div class="budget-list">${loose.map((c, i) => card(c, -(sum.byCat[c.id] || 0), pace, budgeted.length + i)).join("")}</div>` : ""}
+
+  <div class="sec-head"><h2>Recurring payments</h2><small class="sec-note">On a set date</small></div>
+  <div class="budget-list">
+    ${repList.length ? `<div class="card list-card rise" style="--i:${budgeted.length + 2}">${repList.map((r) => repRow(r, refs, sum, month)).join("")}</div>` : ""}
+    <button class="card add-plan rise" style="--i:${budgeted.length + 3}" data-act="addRepeat">${icon("plus")}<span>Add a recurring payment</span></button>
+  </div>
+
+  ${loose.length ? `<div class="sec-head"><h2>No plan yet</h2></div>
+  <div class="budget-list">${loose.map((c, i) => card(c, -(sum.byCat[c.id] || 0), pace, budgeted.length + 4 + i)).join("")}</div>` : ""}
   `;
 
-  const num = view.querySelector(".gauge-num");
-  countUp(num, Math.abs(total - spentIn), (v) => money(v, { whole: true }));
   drawIn(view);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const g = view.querySelector(".gauge-val"); if (g) g.style.strokeDashoffset = g.style.getPropertyValue("--off");
@@ -59,8 +74,32 @@ export async function render(view, ctx) {
   actions(view, {
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
-    budget: async (el) => editBudget(ctx, refs.cat[+el.dataset.id], el, await linkedRepeat(+el.dataset.id)),
+    budget: (el) => editBudget(ctx, refs.cat[+el.dataset.id], el),
+    addBudget: async (el) => {
+      const free = expense.filter((c) => !c.budget);
+      const v = await pickSheet({ title: "Budget for which category?", from: el,
+        options: [...free.map((c) => ({ value: String(c.id), label: `${c.emoji} ${c.name}` })), { value: "new", label: "＋ New category…" }] });
+      if (!v) return;
+      const id = v === "new" ? await editCategory(ctx, null, el, { kind: "expense" }) : +v;
+      if (id) editBudget(ctx, (await db.categories.get(id)), el);
+    },
+    addRepeat: (el) => editCategory(ctx, null, el, { kind: "expense", repeat: true }),
+    rep: async (el) => {
+      const r = reps.find((x) => x.id === +el.dataset.id);
+      if (r.fromCategory && refs.cat[r.categoryId]) editCategory(ctx, refs.cat[r.categoryId], el);
+      else (await import("./settings.js")).editRecurring(ctx, r, el);
+    },
   });
+}
+
+function repRow(r, refs, sum, month) {
+  const c = refs.cat[r.categoryId];
+  const paid = sum.list.some((t) => (t.recurringId === r.id || (r.fromCategory && t.categoryId === r.categoryId)) && t.date <= today());
+  const when = !r.active ? "Paused" : r.next.slice(0, 7) === month ? `Due ${shortDate(r.next)}` : `Next ${shortDate(r.next)}`;
+  return `<button class="up-row ${r.active ? "" : "off"}" data-act="rep" data-id="${r.id}">
+    <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
+    <span class="row-main"><b>${esc(c && r.fromCategory ? c.name : r.payee)}</b><small>Every ${esc(r.every)} · ${esc(when)}${paid ? ` · <span class="pos">paid this month</span>` : ""}</small></span>
+    <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from the first one</small>`}</span></button>`;
 }
 
 function card(c, spent, pace, i) {
@@ -69,70 +108,40 @@ function card(c, spent, pace, i) {
   return `<button class="card budget-card state-${state} rise" style="--i:${Math.min(i + 1, 14)}; --c:${c.color}" data-act="budget" data-id="${c.id}">
     <div class="budget-top">
       <span class="row-ic" style="--c:${c.color}">${esc(c.emoji)}</span>
-      <span class="row-main"><b>${esc(c.name)}${c.budgetAuto ? ` <em class="sched rep-tag">${icon("repeat")} Monthly payment</em>` : ""}</b><small>${c.budget ? `${money(spent, { whole: true })} of ${money(c.budget, { whole: true })}` : spent ? `${money(spent, { whole: true })} spent` : "Tap to set a budget"}</small></span>
+      <span class="row-main"><b>${esc(c.name)}</b><small>${c.budget ? `${money(spent, { whole: true })} of ${money(c.budget, { whole: true })}` : spent ? `${money(spent, { whole: true })} spent` : "Tap to set a budget"}</small></span>
       <span class="budget-left">${c.budget ? (f > 1 ? `<b class="neg">${money(spent - c.budget, { whole: true })}</b><small>over</small>` : `<b>${money(c.budget - spent, { whole: true })}</b><small>left</small>`) : icon("plus")}</span>
     </div>
     ${c.budget ? `<div class="liquid" style="--v:${Math.min(1, f).toFixed(3)}; --pace:${Math.min(1, pace).toFixed(3)}"><i class="liquid-fill"><i class="wave"></i></i><i class="liquid-pace"></i></div>` : ""}
   </button>`;
 }
 
-// rep = the category's own repeating payment, if it has one. The "Monthly payment" switch makes the budget a debit
-// order too: Tally then adds it by itself on the date you pick, and the budget follows its amount.
-function editBudget(ctx, c, from, rep) {
+function editBudget(ctx, c, from) {
   let digits = String(Math.round((c.budget || 0) / 100));
   if (digits === "0") digits = "";
-  const rs = { on: !!(rep && rep.active), every: rep?.every || "month" };
   const s = sheet(`
     <div class="budget-edit-head"><span class="row-ic lg" style="--c:${c.color}">${esc(c.emoji)}</span><div><small class="eyebrow">Monthly budget</small><h3>${esc(c.name)}</h3></div></div>
+    <p class="fine" style="margin:0 0 6px">What you expect to spend on this over the month, on any day. For a payment on a set date, add a recurring payment instead.</p>
     <div class="amount"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
     <div class="chips-scroll quick">${[50, 100, 200, 300, 500, 800, 1000].map((v) => `<button class="chip" data-q="${v}">${esc(currencySymbol())}${v}</button>`).join("")}</div>
-    <div class="repeat-box ${rs.on ? "on" : ""}">
-      <label class="set-row"><span>${icon("repeat")}<span class="stack"><b>Monthly payment</b><small>A debit order or subscription: Tally adds it for you</small></span></span>
-        <span class="switch"><input type="checkbox" data-repeat ${rs.on ? "checked" : ""}><i></i></span></label>
-      <div class="repeat-fields">
-        <label class="field">${icon("cal")}<span class="grow">Next one</span><input class="no-jelly" type="date" name="rnext" value="${rep?.next || addPeriod(today(), "month")}"></label>
-        ${rs.every !== "month" ? `<p class="fine">It repeats every ${esc(rs.every)}, so this budget is what that comes to in a month.</p>` : ""}
-      </div>
-    </div>
     <div class="keypad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map((k) => `<button class="key no-buzz" data-key="${k}">${k === "del" ? icon("backspace") : k}</button>`).join("")}</div>
-    <div class="entry-actions">${c.budget && !rs.on ? `<button class="btn btn-quiet" data-clear>No budget</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>Save</button></div>`,
+    <div class="entry-actions">${c.budget ? `<button class="btn btn-quiet" data-clear>No budget</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>Save</button></div>`,
     { from, title: "" });
-  const num = s.el.querySelector(".amount-num"), box = s.el.querySelector(".repeat-box");
+  const num = s.el.querySelector(".amount-num");
   const paint = () => { num.textContent = (+digits || 0).toLocaleString(); s.el.querySelector(".amount").classList.toggle("is-zero", !+digits); };
   paint();
-  s.el.querySelector("[data-repeat]").addEventListener("change", (e) => { rs.on = e.target.checked; box.classList.toggle("on", rs.on); buzz.tap(); });
   s.el.addEventListener("click", async (e) => {
     const k = e.target.closest("[data-key]")?.dataset.key, q = e.target.closest("[data-q]")?.dataset.q;
     if (k) { buzz.tap(); digits = k === "del" ? digits.slice(0, -1) : (digits + k).replace(/^0+/, "").slice(0, 7); paint(); }
     if (q) { digits = q; paint(); }
     if (e.target.closest("[data-save]") || e.target.closest("[data-clear]")) {
       const budget = e.target.closest("[data-clear]") ? 0 : (+digits || 0) * 100;
-      if (rs.on && !budget) { shake(s.el.querySelector(".amount")); return; }
       const first = !c.budget && budget > 0;
-      let posted = 0;
-      if (rs.on) {
-        // the payment's amount is the budget, worked back to its own period (a weekly one is a quarter-ish of it)
-        const amount = -Math.round(budget / (perMonth(100, rs.every) / 100));
-        const next = s.el.querySelector("[name=rnext]").value || addPeriod(today(), "month");
-        if (rep) await db.recurring.update(rep.id, { amount, next, active: 1 });
-        else {
-          const acct = (await db.accounts.toArray()).find((a) => !a.archived);
-          await db.recurring.add({ payee: c.name, amount, categoryId: c.id, every: "month", next, accountId: acct?.id, active: 1, fromCategory: 1 });
-        }
-        await db.categories.update(c.id, { budget, budgetAuto: 1 });
-        posted = await postDueRecurring();
-      } else {
-        if (rep?.active) await db.recurring.delete(rep.id);   // switched off: stop adding it (past ones stay)
-        await db.categories.update(c.id, { budget, budgetAuto: 0 });
-      }
+      await db.categories.update(c.id, { budget, budgetAuto: 0 });
       buzz.ok();
       sparksAt(e.target.closest("button"), c.color, 14);
       await s.close();
       await ctx.refresh({ refs: true });
-      if (posted) toast(`Added ${posted} that ${posted === 1 ? "was" : "were"} already due`);
-      else if (first) toast(`${c.name}: ${money(budget, { whole: true })} a month`);
-      const all = (await db.categories.toArray()).filter((x) => x.kind === "expense");
-      if (first && all.every((x) => x.budget > 0 || x.name === "Other" || x.name === "Gifts" || x.name === "Home")) confetti({ count: 100 });
+      if (first) toast(`${c.name}: ${money(budget, { whole: true })} a month`);
     }
   });
 }

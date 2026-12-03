@@ -89,10 +89,10 @@ export async function noteRepeatPaid({ categoryId, amount, accountId, date, isNe
  * There's no amount here: the amount comes from the add screen. Each time you add one in this category, Tally
  * remembers its amount and from then on adds it by itself on schedule (see noteRepeatPaid).
  */
-export async function editCategory(ctx, c, from, { kind = null, fallback = null } = {}) {
+export async function editCategory(ctx, c, from, { kind = null, fallback = null, repeat = false } = {}) {
   const st = { name: c?.name || "", emoji: c?.emoji || "✨", color: c?.color || PALETTE[(Math.random() * PALETTE.length) | 0], kind: c?.kind || kind || "expense" };
   const rep = c ? await linkedRepeat(c.id) : null;
-  const rs = { on: !!rep, every: rep?.every || "month", next: rep?.next || addPeriod(today(), "month"), nextTouched: !!rep };
+  const rs = { on: !!rep || (!c && repeat), every: rep?.every || "month", next: rep?.next || addPeriod(today(), "month"), nextTouched: !!rep };
   const s = sheet(`
     <div class="pick-head"><span class="pick-preview row-ic lg" style="--c:${st.color}">${esc(st.emoji)}</span>
       <input class="input grow no-jelly" name="name" placeholder="${c ? "Name" : "Name your new category"}" value="${esc(st.name)}" maxlength="30"></div>
@@ -109,7 +109,7 @@ export async function editCategory(ctx, c, from, { kind = null, fallback = null 
     </div>
     ${swatches(st.color)}${emojiPicker(st.emoji)}
     <div class="entry-actions">${c ? `<button class="btn btn-danger-quiet" data-del>${icon("trash")}</button>` : ""}${fallback ? `<button class="btn btn-quiet" data-fallback>Just use ${esc(fallback.name)}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${c ? "Save" : "Add category"}</button></div>`,
-    { from, title: c ? "Edit category" : kind ? `New ${kind} category` : "New category", tall: true });
+    { from, title: c ? "Edit category" : repeat ? "New recurring payment" : kind ? `New ${kind} category` : "New category", tall: true });
   wirePickers(s.el, st);
   const nameIn = s.el.querySelector("[name=name]");
   s.el.querySelector(".seg-k")?.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { st.kind = b.dataset.k; e.currentTarget.dataset.on = st.kind; } });

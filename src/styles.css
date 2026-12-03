@@ -808,8 +808,17 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .hero-bal.eyebrow { display: inline-flex; align-items: center; gap: 6px; }
 .hero-bal.eyebrow svg { width: 14px; height: 14px; }
 .hero-num[data-act] { cursor: pointer; }
-.rep-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; vertical-align: 2px; }
-.rep-tag svg { width: 11px; height: 11px; }
+/* budgets & recurring payments page */
+.title-long { font-size: 30px; line-height: 1.08; }
+.sec-head .sec-note { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+.add-plan { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; padding: 14px; color: var(--accent-2);
+  font-weight: 700; background: transparent; border-style: dashed; box-shadow: none; }
+.add-plan svg { width: 18px; height: 18px; }
+.plan-split { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 12.5px; color: var(--ink-2); }
+.plan-split span { display: inline-flex; align-items: center; gap: 6px; }
+.plan-split b { color: var(--ink); }
+.plan-split i { width: 8px; height: 8px; border-radius: 50%; }
+.dot-b { background: var(--accent); } .dot-r { background: var(--au-c3); }
 .pick-two { display: grid; gap: 10px; }
 .pick-two .btn { flex-direction: column; align-items: flex-start; text-align: left; height: auto; padding: 14px 16px; gap: 4px; white-space: normal; }
 .pick-two .btn small { font-weight: 500; font-size: 12.5px; opacity: .8; line-height: 1.35; }
