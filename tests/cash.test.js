@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cashTimeline, projectRecurring, dailyBalances, lowestFrom, dropPosted } from "../src/cash.js";
+import { cashTimeline, projectRecurring, dailyBalances, lowestFrom, dropPosted, summarizeMonth } from "../src/cash.js";
 
 const t = (id, date, amount, extra = {}) => ({ id, date, amount, ...extra });
 
@@ -68,4 +68,20 @@ test("an expected item already added ahead of time isn't counted twice", () => {
   const txns = [{ id: 1, date: "2027-01-23", amount: 923045, categoryId: 20, accountId: 1 }];
   const p = dropPosted(projectRecurring(reps, "2026-12-03", "2027-01-31"), txns);
   assert.deepEqual(p.map((x) => x.date), ["2026-12-23"]);
+});
+
+test("summarizeMonth: a projected month's income, spending and categories come from its timeline items", () => {
+  const [, jan] = cashTimeline({
+    opening: 0,
+    items: [t(1, "2026-12-25", 100000), t(2, "2027-01-02", -30000, { categoryId: 7, projected: true }), t(3, "2027-01-25", 900000, { categoryId: 1, projected: true }),
+      t(4, "2027-01-10", -5000, { transfer: true })],
+    toMonth: "2027-01",
+  });
+  const s = summarizeMonth(jan);
+  assert.equal(s.income, 900000);
+  assert.equal(s.spent, 30000);
+  assert.equal(s.net, 870000);
+  assert.equal(s.byCat[7], -30000);
+  assert.equal(s.daily[1], 30000);
+  assert.equal(s.days, 31);
 });

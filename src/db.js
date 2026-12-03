@@ -123,14 +123,16 @@ export async function balances() {
 
 /**
  * Everything the cash report needs: the accounts' opening total, every transaction, and the repeating payments
- * expected between tomorrow and the end of next month. Archived accounts are left out, like the Home balance.
+ * expected between tomorrow and the end of next month (or of `upTo`, "YYYY-MM", if that's later). Archived accounts are left out, like the Home balance.
  */
-export async function cashTimelineData() {
+export async function cashTimelineData(upTo) {
   const { projectRecurring, cashTimeline, dropPosted } = await import("./cash.js");
   const [accounts, txns, reps] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray()]);
   const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
-  const toMonth = shiftMonth(today().slice(0, 7), 1);
+  // always through next month; further when a later month is being looked at, so its projection is complete
+  const next = shiftMonth(today().slice(0, 7), 1);
+  const toMonth = upTo && upTo > next ? upTo : next;
   const until = monthBounds(toMonth).end;
   const projected = dropPosted(projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until), txns);
   const items = [...txns.filter((t) => live.has(t.accountId)), ...projected];

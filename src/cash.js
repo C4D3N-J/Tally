@@ -89,3 +89,20 @@ export function lowestFrom(months, from) {
   for (const d of days) if (d.date > from && d.end < low.bal) low = { date: d.date, bal: d.end };
   return { low, now };
 }
+
+/** A month summary (same shape as monthSummary in db.js) built from a timeline month's items, so a month that's
+ *  still to come can show its expected income, spending and categories: what's scheduled plus repeating items. */
+export function summarizeMonth(m) {
+  const { days } = monthBounds(m.key);
+  const list = m.days.flatMap((d) => d.items);
+  let income = 0, spent = 0;
+  const byCat = {};
+  const daily = new Array(days).fill(0);
+  for (const t of list) {
+    if (t.transfer) continue;
+    if (t.amount > 0) income += t.amount;
+    else { spent += -t.amount; daily[+t.date.slice(8) - 1] += -t.amount; }
+    byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
+  }
+  return { key: m.key, list, income, spent, net: income - spent, byCat, daily, days };
+}

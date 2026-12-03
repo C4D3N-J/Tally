@@ -527,6 +527,7 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* ---- insights --------------------------------------------------------------------------------------------------- */
 .stat-grid, .import-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat-grid { margin-bottom: 12px; }
 .import-sum { grid-template-columns: repeat(3, 1fr); }
 .stat { padding: 16px; margin: 0; overflow: hidden; }
 .stat small { color: var(--ink-3); font-size: 12.5px; font-weight: 600; }
@@ -534,7 +535,14 @@ button:disabled { opacity: .4; cursor: default; }
 .import-sum .stat b { font-size: 22px; }
 .delta { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-3); }
 .delta .ic { width: 14px; height: 14px; }
-.donut-card { margin-top: 12px; }
+.donut-card { margin-top: 0; }
+.proj-banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin: -4px 0 12px; border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.proj-banner .ic { width: 18px; height: 18px; color: var(--warn); flex: none; margin-top: 1px; }
+.proj-banner b { display: block; font-size: 14px; color: var(--warn); }
+.proj-banner small { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.35; margin-top: 2px; }
+.bar-col.proj .bar { opacity: .45; }
+.legend-mini i.proj { background: none; border: 1px dashed var(--ink-3); }
 .donut-wrap { position: relative; display: grid; place-items: center; margin: 4px 0 14px; }
 .donut { width: min(240px, 70vw); height: auto; overflow: visible; }
 .donut-seg { fill: none; stroke-dasharray: 0 9999; transition: opacity .35s, stroke-width .4s var(--au-spring); }
@@ -840,6 +848,45 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .pace.in .bal-proj { opacity: .7; }
 .bal-line { stroke: var(--au-c3); }
 .still .bal-proj { transition: none !important; }
+/* balance chart: gridlines labelled on the right, value tags on the key points, weekly day ticks, drag to read a day */
+.bal-chart { position: relative; padding-right: 40px; margin-top: 2px; }
+.bal-plot { position: relative; height: 170px; touch-action: pan-y; }
+.bal-plot .pace { height: 170px; }
+.bal-grid { stroke: color-mix(in srgb, var(--ink-3) 22%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bal-grid.zero { stroke: color-mix(in srgb, var(--ink-3) 45%, transparent); }
+.bal-y { position: absolute; top: 0; right: 0; width: 36px; height: 170px; pointer-events: none; }
+.bal-y span { position: absolute; right: 0; transform: translateY(-50%); font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bal-x { position: relative; height: 16px; margin-top: 4px; }
+.bal-x span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--ink-3); }
+.bal-tags { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s ease 1.5s; }
+.bal-chart.in .bal-tags { opacity: 1; }
+.bal-chart.scrubbing .bal-tags { opacity: .25; transition: opacity .15s; }
+.bal-tag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 1;
+  padding: 3px 5px; border-radius: 6px; color: var(--ink); background: color-mix(in srgb, var(--panel) 88%, transparent);
+  font-variant-numeric: tabular-nums; }
+.bal-tag.l { transform: translate(-4px, -50%); }
+.bal-tag.r { transform: translate(calc(-100% + 4px), -50%); }
+.bal-tag.move.l { transform: translate(5px, -50%); }
+.bal-tag.move.r { transform: translate(calc(-100% - 5px), -50%); }
+.bal-tag.now { color: var(--au-c3); }
+.bal-tag.low { color: var(--warn, #fbbf24); }
+.bal-tag.neg, .bal-tag.move.down { color: var(--bad); }
+.bal-tag.move { font-weight: 500; font-size: 10.5px; background: none; }
+.bal-tag.move.up { color: var(--good); }
+.bal-pip { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink-2); }
+.bal-pip.low { background: var(--warn, #fbbf24); }
+.bal-pip.neg { background: var(--bad); }
+.bal-scrub { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.bal-chart.scrubbing .bal-scrub { opacity: 1; }
+.bal-guide { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--ink-2) 55%, transparent); }
+.bal-knob { position: absolute; left: 0; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--au-c3); box-shadow: 0 0 0 3px var(--panel); }
+.bal-tip { position: absolute; left: 0; top: -34px; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: 9px;
+  background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--ink-3) 35%, transparent); white-space: nowrap; line-height: 1.15; }
+.bal-tip b { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bal-tip b.neg { color: var(--bad); }
+.bal-tip small { font-size: 10.5px; color: var(--ink-3); }
+.bal-hint { margin: 2px 0 0; text-align: center; font-size: 10.5px; color: var(--ink-3); opacity: .7; }
+.still .bal-tags, .still .bal-scrub { transition: none !important; }
 .bal-flow { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; color: var(--ink-3); }
 .bal-flow b { color: var(--ink); }
 .cr-intro { margin: 0 8px 14px; }
