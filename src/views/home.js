@@ -1,4 +1,4 @@
-import { db, monthSummary, balances, upcoming, monthPlan } from "../db.js";
+import { db, monthSummary, balances, upcoming, monthPlan, cashTimelineData } from "../db.js";
 import { esc, money, monthName, thisMonth, monthBounds, today, daysUntil, shortDate, greeting } from "../fmt.js";
 import { ring, drawIn } from "../charts.js";
 import { icon, actions } from "../ui.js";
@@ -9,7 +9,7 @@ import { deleteWithUndo } from "./activity.js";
 
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const [sum, bal, next, count, plan] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories)]);
+  const [sum, bal, next, count, plan, cash] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories), cashTimelineData()]);
   const budgeted = refs.categories.filter((c) => c.kind === "expense" && c.budget > 0);
   // the plan: budgets (any day in the month) + recurring payments (set dates), and what's gone from those so far
   const budgetTotal = plan.total;
@@ -26,10 +26,27 @@ export async function render(view, ctx) {
   // only what's actually gone out or come in (up to today); scheduled ones show under Coming up instead
   const recent = sum.list.filter((t) => t.date <= today()).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 6);
 
-  // With budgets, the big number is what's left to spend this month. Without, it's your balance right now (the
-  // running total from the starting balance), and the month's net moves down to the small stats.
-  const heroLabel = budgetTotal ? `Planned for ${monthName(month)}` : "Balance right now";
-  const heroValue = budgetTotal ? -budgetTotal : bal.total;
+  // The big number: what you'll have left at the end of the month. For this month that's your balance right now, plus
+  // income still to come (repeating income like salary, and anything scheduled), minus what's still to go out
+  // (repeating payments, scheduled ones, and what's left in your budgets). A past month shows what it ended with; a
+  // later month starts from what this one is expected to leave.
+  const t = today();
+  const cm = cash.months.find((m) => m.key === month);
+  const { toCome, toGo, budgetLeft, inSoFar, outSoFar } = monthAhead(cm, budgeted, sum.byCat, t, month < thisMonth());
+  // a later month starts from what this month is expected to leave, so this month's unspent budgets come off too
+  let carry = 0;
+  if (month > thisMonth()) {
+    const curSum = await monthSummary(thisMonth());
+    carry = monthAhead(cash.months.find((m) => m.key === thisMonth()), budgeted, curSum.byCat, t, false).budgetLeft;
+  }
+  const from = isNow ? bal.total : (cm?.start ?? bal.total) - carry;
+  const endValue = month < thisMonth() ? (cm?.end ?? bal.total) : from + toCome - toGo;
+  const monthIn = cm ? cm.income : sum.income, monthOut = (cm ? cm.spent : sum.spent) + budgetLeft;
+  const heroLabel = `${month < thisMonth() ? "Ended" : "Left at the end of"} ${monthName(month)}`;
+  const heroValue = endValue;
+  const sumLine = month < thisMonth()
+    ? `Came in with ${money(from, { whole: true })} · +${money(monthIn, { whole: true })} in · −${money(monthOut, { whole: true })} out`
+    : `${money(from, { whole: true })} ${isNow ? "now" : "to start"} · +${money(toCome, { whole: true })} to come · −${money(toGo, { whole: true })} to go`;
 
   view.innerHTML = `
   <header class="top">
@@ -46,20 +63,20 @@ export async function render(view, ctx) {
   ${count === 0 && !next.length && !bal.accounts.some((a) => a.opening) ? emptyState() : `
   <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
     <div class="hero-glow" aria-hidden="true"></div>
-    ${budgetTotal ? `<small class="eyebrow">${esc(heroLabel)}</small>` : `<button class="hero-bal eyebrow" data-act="balance" aria-label="Set your balance">${esc(heroLabel)} ${icon("edit", "dim")}</button>`}
-    <div class="hero-num ${!budgetTotal && bal.total < 0 ? "neg" : ""}" ${budgetTotal ? "" : 'data-act="balance"'} data-count="${heroValue}" data-signed="0">${money(0)}</div>
+    <small class="eyebrow">${esc(heroLabel)}</small>
+    <div class="hero-num ${heroValue < 0 ? "neg" : ""}" data-count="${heroValue}" data-signed="0">${money(0)}</div>
+    <div class="hero-sum">${esc(sumLine)}</div>
     ${budgetTotal ? `
       <div class="meter" style="--v:${Math.min(1, usedFrac).toFixed(3)}; --pace:${pace.toFixed(3)}">
         <i class="meter-fill"></i>${isNow ? `<i class="meter-pace" title="Where you'd be at an even pace"></i>` : ""}
       </div>
-      <div class="hero-sub"><span>${money(spentPlanned, { whole: true })} gone of ${money(budgetTotal, { whole: true })}</span>
-        <span class="${left < 0 ? "neg" : ""}">${left < 0 ? `${money(-left, { whole: true })} over plan` : `${money(left, { whole: true })} to go`}</span></div>` : `
-      <div class="hero-sub"><span>${bal.scheduled ? `${money(bal.scheduled, { sign: true, whole: true })} scheduled later · ` : ""}Add budgets or recurring payments to plan the month</span></div>`}
+      <div class="hero-sub"><span>${money(spentPlanned, { whole: true })} gone of ${money(budgetTotal, { whole: true })} planned</span>
+        <span class="${left < 0 ? "neg" : ""}">${left < 0 ? `${money(-left, { whole: true })} over plan` : `${money(left, { whole: true })} left in plan`}</span></div>` : `
+      <div class="hero-sub"><span>Add budgets or recurring payments to plan the month</span></div>`}
     <div class="hero-stats">
-      <div><small>${icon("down", "pos")} In</small><b class="pos">${money(sum.income, { whole: true })}</b></div>
-      <div><small>${icon("up")} Out</small><b>${money(sum.spent, { whole: true })}</b></div>
-      ${budgetTotal ? `<button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b>${money(bal.total, { whole: true })}</b></button>`
-        : `<div><small>${icon("wallet")} Net</small><b class="${sum.net > 0 ? "pos" : ""}">${money(sum.net, { sign: true, whole: true })}</b></div>`}
+      <div><small>${icon("down", "pos")} In</small><b class="pos">${money(monthIn, { whole: true })}</b>${monthIn > inSoFar ? `<small class="hero-so">${money(inSoFar, { whole: true })} so far</small>` : ""}</div>
+      <div><small>${icon("up")} Out</small><b>${money(monthOut, { whole: true })}</b>${monthOut > outSoFar ? `<small class="hero-so">${money(outSoFar, { whole: true })} so far</small>` : ""}</div>
+      <button class="hero-bal" data-act="balance" aria-label="Set your balance"><small>${icon("wallet")} Balance ${icon("edit", "dim")}</small><b class="${bal.total < 0 ? "neg" : ""}">${money(bal.total, { whole: true })}</b><small class="hero-so">right now</small></button>
     </div>
   </section>
 
@@ -126,6 +143,24 @@ export async function render(view, ctx) {
   });
   const rows = view.querySelector(".rows");
   if (rows) swipeRows(rows, (id, w) => deleteWithUndo(ctx, +id, w));
+}
+
+/**
+ * One month of the cash timeline, split at today: income and spending so far, what's still to come in and go out
+ * (repeating items expected, scheduled ones), and what's left unspent in each budget. A repeating payment expected in a
+ * budgeted category uses up that budget rather than counting twice.
+ */
+function monthAhead(cm, budgeted, byCat, t, past) {
+  let toCome = 0, toGo = 0, inSoFar = 0, outSoFar = 0;
+  const ahead = {};
+  for (const d of cm?.days || []) for (const x of d.items) {
+    if (x.transfer) continue;
+    if (d.date <= t) { if (x.amount > 0) inSoFar += x.amount; else outSoFar -= x.amount; continue; }
+    if (x.amount > 0) toCome += x.amount; else { toGo -= x.amount; if (x.projected) ahead[x.categoryId] = (ahead[x.categoryId] || 0) - x.amount; }
+  }
+  // byCat (from monthSummary) already holds this month's scheduled transactions
+  const budgetLeft = past ? 0 : budgeted.reduce((s, c) => s + Math.max(0, c.budget + Math.min(0, byCat[c.id] || 0) - (ahead[c.id] || 0)), 0);
+  return { toCome, toGo: toGo + budgetLeft, budgetLeft, inSoFar, outSoFar };
 }
 
 function emptyState() {

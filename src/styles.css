@@ -178,6 +178,8 @@ button:disabled { opacity: .4; cursor: default; }
 .hero-stats small { display: flex; align-items: center; gap: 3px; color: var(--ink-3); font-size: 12px; }
 .hero-stats small .ic { width: 14px; height: 14px; }
 .hero-stats b { font-size: 16px; font-weight: 700; }
+.hero-stats small.hero-so { font-size: 11px; margin-top: 1px; }
+.hero-sum { color: var(--ink-2); font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 /* the spend meter, with a pace marker */
 .meter { position: relative; height: 12px; border-radius: 99px; background: var(--track); overflow: visible; }
