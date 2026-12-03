@@ -70,11 +70,12 @@ export function linkedRepeat(categoryId) {
  * if it falls in the current period (after the previous due date), count it as this period's, so the schedule moves
  * on and it isn't added twice.
  */
-export async function noteRepeatPaid({ categoryId, amount, accountId, date, isNew = true }) {
+export async function noteRepeatPaid({ categoryId, amount, accountId, date, isNew = true, advance = true }) {
   const rep = categoryId ? await linkedRepeat(categoryId) : null;
   if (!rep || !amount) return;
   let next = rep.next, guard = 0;
   if (!isNew) { await db.recurring.update(rep.id, { amount }); return; }   // editing an old one: just the amount
+  if (!advance) { await db.recurring.update(rep.id, { amount, accountId: accountId ?? rep.accountId }); return; }   // a separate one: the schedule stays
   if (date > addPeriod(next, rep.every, -1)) while (next <= date && guard++ < 400) next = addPeriod(next, rep.every);
   if (next === rep.next && date > addPeriod(rep.next, rep.every, -1)) next = addPeriod(rep.next, rep.every);   // paid a little early
   await db.recurring.update(rep.id, { amount, accountId: accountId ?? rep.accountId, next });

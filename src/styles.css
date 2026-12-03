@@ -810,3 +810,6 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .hero-num[data-act] { cursor: pointer; }
 .rep-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; vertical-align: 2px; }
 .rep-tag svg { width: 11px; height: 11px; }
+.pick-two { display: grid; gap: 10px; }
+.pick-two .btn { flex-direction: column; align-items: flex-start; text-align: left; height: auto; padding: 14px 16px; gap: 4px; white-space: normal; }
+.pick-two .btn small { font-weight: 500; font-size: 12.5px; opacity: .8; line-height: 1.35; }

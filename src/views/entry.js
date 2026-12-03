@@ -1,11 +1,11 @@
 // The add / edit sheet: a big amount on its own calculator keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
 import { db, saveTxn, learnRule } from "../db.js";
-import { esc, money, today, dayLabel, currencySymbol } from "../fmt.js";
+import { esc, money, today, dayLabel, currencySymbol, shortDate } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
-import { editCategory, noteRepeatPaid } from "./category.js";
+import { editCategory, noteRepeatPaid, linkedRepeat } from "./category.js";
 import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
 export async function openEntry(ctx, { txn = null, from = null, kind = "expense" } = {}) {
@@ -231,9 +231,19 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     }
     if (!st.categoryId) { shake(el.querySelector(".cats")); toast("Pick a category"); return; }
     const amount = st.kind === "income" ? cents() : -cents();
+    // A new one in a repeating category, dated before the next payment is due: is it that payment (added now to set
+    // its amount) or a separate one paid today? Guessing wrong either counts money that hasn't gone yet or skips a
+    // payment, so ask.
+    let advance = true;
+    const rep = !txn && st.categoryId ? await linkedRepeat(st.categoryId) : null;
+    if (rep?.active && st.date < rep.next) {
+      const pick = await whichPayment(rep, st.date, amount, e.currentTarget);
+      if (!pick) return;
+      if (pick === "due") { st.date = rep.next; paintDate(); } else advance = false;
+    }
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId, importHash: txn?.importHash });
     if (st.payee) await learnRule(st.payee, st.categoryId);
-    await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn });
+    await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn, advance });
     buzz.ok();
     const btn = e.currentTarget;
     sparksAt(btn, "var(--au-c3)", 16);
@@ -250,4 +260,16 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     toast("Deleted", { action: "Undo", onAction: async () => { await db.txns.add(txn); ctx.refresh({ flash: true }); } });
   });
   return s.done;
+}
+
+/** "Is this the payment due on 1 Jan, or one you paid today?" Resolves "due", "now", or null (closed). */
+function whichPayment(rep, date, amount, from) {
+  const s = sheet(`
+    <p class="fine" style="margin-top:0">${esc(rep.payee)} is next due on <b>${esc(shortDate(rep.next))}</b>. Which is this ${esc(money(amount))}?</p>
+    <div class="pick-two">
+      <button class="btn btn-primary btn-big" data-pick="due">It's the ${esc(shortDate(rep.next))} payment<small>Scheduled for that day. Your balance changes then, and it repeats from there.</small></button>
+      <button class="btn btn-quiet btn-big" data-pick="now">I paid this on ${esc(shortDate(date))}<small>Counts now. ${esc(shortDate(rep.next))} is still due as well.</small></button>
+    </div>`, { from, title: "Which payment is this?" });
+  s.el.addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (b) { buzz.tap(); s.close(b.dataset.pick); } });
+  return s.done.then((r) => r || null);
 }
