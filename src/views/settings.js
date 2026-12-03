@@ -259,13 +259,13 @@ function editRecurring(ctx, r, from) {
       if (r) await db.recurring.update(r.id, row); else await db.recurring.add(row);
       const { postDueRecurring } = await import("../db.js");
       const n = await postDueRecurring();
-      buzz.ok(); await s.close(); await ctx.refresh();
+      buzz.ok(); await s.close(); await ctx.refresh({ refs: true });
       if (n) toast(`Added ${n} that ${n === 1 ? "was" : "were"} already due`);
     }
-    if (e.target.closest("[data-pause]")) { await db.recurring.update(r.id, { active: r.active ? 0 : 1 }); await s.close(); ctx.refresh(); }
+    if (e.target.closest("[data-pause]")) { await db.recurring.update(r.id, { active: r.active ? 0 : 1 }); await s.close(); ctx.refresh({ refs: true }); }
     if (e.target.closest("[data-del]")) {
       const ok = await confirmSheet({ title: `Stop ${r.payee}?`, body: "Past transactions stay. Nothing new will be added.", yes: "Delete", danger: true, from: e.target.closest("button") });
-      if (ok) { await db.recurring.delete(r.id); await s.close(); ctx.refresh(); }
+      if (ok) { await db.recurring.delete(r.id); await s.close(); ctx.refresh({ refs: true }); }
     }
   });
 }

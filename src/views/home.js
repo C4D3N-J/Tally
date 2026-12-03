@@ -39,7 +39,7 @@ export async function render(view, ctx) {
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
 
-  ${count === 0 && !bal.accounts.some((a) => a.opening) ? emptyState() : `
+  ${count === 0 && !next.length && !bal.accounts.some((a) => a.opening) ? emptyState() : `
   <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
     <div class="hero-glow" aria-hidden="true"></div>
     ${budgetTotal ? `<small class="eyebrow">${esc(heroLabel)}</small>` : `<button class="hero-bal eyebrow" data-act="balance" aria-label="Set your balance">${esc(heroLabel)} ${icon("edit", "dim")}</button>`}

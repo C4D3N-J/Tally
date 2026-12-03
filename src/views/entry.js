@@ -239,7 +239,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     sparksAt(btn, "var(--au-c3)", 16);
     if (st.kind === "income" && !txn) confetti({ count: 90, y: innerHeight * 0.6 });
     await s.close(true);
-    ctx.refresh({ flash: true });
+    ctx.refresh({ refs: true, flash: true });   // refs too: a repeating amount can change its budget
   });
   el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
     const ok = await confirmSheet({ title: "Delete this?", body: `${st.payee || "This transaction"}, ${money(txn.amount)}`, yes: "Delete", danger: true, from: e.currentTarget });

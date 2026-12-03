@@ -808,3 +808,5 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .hero-bal.eyebrow { display: inline-flex; align-items: center; gap: 6px; }
 .hero-bal.eyebrow svg { width: 14px; height: 14px; }
 .hero-num[data-act] { cursor: pointer; }
+.rep-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; vertical-align: 2px; }
+.rep-tag svg { width: 11px; height: 11px; }

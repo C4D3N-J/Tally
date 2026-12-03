@@ -57,7 +57,26 @@ export async function ensureSeeded() {
 }
 
 // ---- reads ------------------------------------------------------------------------------------------------------
+// A monthly payment and a budget are the same promise: money that goes out each month. So an expense category with
+// an active repeating payment always has a budget of at least what that payment comes to in a month. A budget made
+// this way is marked `budgetAuto` and follows the payment. One you set yourself (on the Budgets page) is left alone.
+const PER_MONTH = { week: 52 / 12, fortnight: 26 / 12, month: 1, year: 1 / 12 };
+export const perMonth = (amount, every) => Math.round(Math.abs(amount) * (PER_MONTH[every] ?? 1));
+export async function syncRepeatBudgets() {
+  const reps = await db.recurring.filter((r) => !!r.active && r.amount < 0 && r.categoryId != null).toArray();
+  const planned = {};
+  for (const r of reps) planned[r.categoryId] = (planned[r.categoryId] || 0) + perMonth(r.amount, r.every);
+  const cats = await db.categories.toArray();
+  for (const c of cats) {
+    if (c.kind !== "expense") continue;
+    const p = planned[c.id] || 0;
+    if (p && (!c.budget || c.budgetAuto) && c.budget !== p) await db.categories.update(c.id, { budget: p, budgetAuto: 1 });
+    else if (!p && c.budgetAuto) await db.categories.update(c.id, { budget: 0, budgetAuto: 0 });
+  }
+}
+
 export async function loadRefs() {
+  await syncRepeatBudgets();
   const [categories, accounts] = await Promise.all([db.categories.orderBy("order").toArray(), db.accounts.toArray()]);
   return {
     categories, accounts,
