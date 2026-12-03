@@ -117,9 +117,9 @@ public class DriveBackupPlugin extends Plugin {
     @PluginMethod
     public void setSchedule(PluginCall call) {
         SharedPreferences.Editor e = prefs().edit();
-        if (call.hasOption("enabled")) e.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled")));
-        if (call.hasOption("hour")) e.putInt("hour", Math.max(0, Math.min(23, call.getInt("hour", 2))));
-        if (call.hasOption("minute")) e.putInt("minute", Math.max(0, Math.min(59, call.getInt("minute", 0))));
+        if (call.getData().has("enabled")) e.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled")));
+        if (call.getData().has("hour")) e.putInt("hour", Math.max(0, Math.min(23, call.getInt("hour", 2))));
+        if (call.getData().has("minute")) e.putInt("minute", Math.max(0, Math.min(59, call.getInt("minute", 0))));
         e.apply();
         DriveBackup.schedule(ctx());
         call.resolve(status());
