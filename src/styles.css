@@ -458,7 +458,7 @@ button:disabled { opacity: .4; cursor: default; }
 .cat-pick span { font-size: 24px; transition: transform .5s var(--au-spring); }
 .cat-pick small { font-size: 11px; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
 .cat-pick.on { background: color-mix(in srgb, var(--c) 26%, transparent); border-color: var(--c); box-shadow: 0 0 22px -6px var(--c); }
-.cat-pick.on span { transform: scale(1.22) rotate(-8deg); }
+.cat-pick.on span { transform: scale(1.14); }   /* no tilt: picking gives the icon a jelly squash (wobble in entry.js) */
 .cat-pick.on small { color: var(--ink); }
 @keyframes cat-in { 0% { opacity: 0; transform: scale(.6); } 55% { opacity: 1; transform: scale(1.08, .94); } 78% { transform: scale(.97, 1.03); } 100% { opacity: 1; transform: none; } }
 .accts { margin: 0 -18px 6px; padding-inline: 18px; }

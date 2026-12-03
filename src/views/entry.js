@@ -4,7 +4,7 @@ import { db, saveTxn, learnRule, skipOccurrence } from "../db.js";
 import { esc, money, today, dayLabel, currencySymbol, shortDate } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
-import { buzz, pop, sparksAt, shake, confetti } from "../fx.js";
+import { buzz, pop, sparksAt, shake, confetti, wobble } from "../fx.js";
 import { editCategory, noteRepeatPaid, linkedRepeat } from "./category.js";
 import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
@@ -27,6 +27,12 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     note: txn?.note || "",
     picked: !!pre,
   };
+
+  // Categories that repeat (their own Repeats switch): picking one names the transaction after it, so there's nothing to type
+  let repeating = new Set();
+  const loadRepeating = async () => { repeating = new Set((await db.recurring.toArray()).filter((r) => r.fromCategory).map((r) => r.categoryId)); };
+  await loadRepeating();
+  let autoPayee = null;   // the name we filled in (cleared again if you switch to a category that doesn't repeat)
 
   const cents = () => evaluate(st.expr) ?? 0;
   // ctx.refs, not refs: it's reloaded when a category is added from the "Other" tile
@@ -179,6 +185,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       const id = await editCategory(ctx, null, ob, { kind: st.kind, fallback: other || null });
       if (id == null) return;
       st.categoryId = id; st.picked = true; paintKind();
+      await loadRepeating(); namePayee();
       const nb = el.querySelector(`[data-cat="${id}"]`) || el.querySelector("[data-other]");
       nb.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
       sparksAt(nb, nb.style.getPropertyValue("--c"), 12); pop(nb);
@@ -187,6 +194,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const b = e.target.closest("[data-cat]");
     if (!b) return;
     st.categoryId = +b.dataset.cat; st.picked = true;
+    namePayee();
+    wobble(b.querySelector("span"), 1.6, 560);
     el.querySelectorAll(".cat-pick").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
     sparksAt(b, b.style.getPropertyValue("--c"), 8);
   });
@@ -213,9 +222,20 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     payeeIn.dispatchEvent(new Event("input", { bubbles: true }));
     suggEl.classList.remove("open"); payeeIn.blur();
   });
+  // a repeating category fills "What was it?" with its name, unless you've typed something of your own
+  function namePayee() {
+    const c = ctx.refs.categories.find((x) => x.id === st.categoryId);
+    const mine = st.payee.trim() && st.payee !== autoPayee;
+    if (mine) return;
+    const name = c && repeating.has(c.id) ? c.name : "";
+    if (!name && !autoPayee) return;
+    st.payee = payeeIn.value = name;
+    autoPayee = name || null;
+  }
   payeeIn.addEventListener("input", () => {
     paintSugg();
     st.payee = payeeIn.value;
+    autoPayee = null;
     if (st.picked) return;
     // Guess the category from what you've called this before
     const guess = categorise(st.payee, st.kind === "income" ? 1 : -1, rules, ctx.refs.categories);
