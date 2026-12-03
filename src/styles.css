@@ -828,7 +828,10 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .hero-bal.eyebrow svg { width: 14px; height: 14px; }
 .hero-num[data-act] { cursor: pointer; }
 /* budgets & recurring payments page */
-.title-long { font-size: 30px; line-height: 1.08; }
+.top h1.title-long { font-size: 26px; line-height: 1.1; }
+/* header buttons (settings etc.) sit level with the top of the titles, so a two-line title doesn't push them down */
+.top:has(.title-long) { align-items: flex-start; }
+.top:has(.title-long) > .icon-btn { margin-top: 4px; }
 .sec-head .sec-note { color: var(--ink-3); font-size: 12px; font-weight: 600; }
 .add-plan { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; padding: 14px; color: var(--accent-2);
   font-weight: 700; background: transparent; border-style: dashed; box-shadow: none; }

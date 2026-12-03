@@ -27,7 +27,8 @@ export async function render(view, ctx) {
   const repList = reps.filter((r) => r.amount < 0 || (!r.amount && refs.cat[r.categoryId]?.kind !== "income"));
 
   view.innerHTML = `
-  <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow title-long">Budgets &amp; recurring payments</h1></div></header>
+  <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow title-long">Budgets &amp; recurring payments</h1></div>
+    <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
@@ -71,6 +72,7 @@ export async function render(view, ctx) {
   }));
 
   actions(view, {
+    settings: () => ctx.go("settings"),
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
     budget: (el) => editBudget(ctx, refs.cat[+el.dataset.id], el),

@@ -81,7 +81,8 @@ export async function render(view, ctx, sub) {
   const dowMax = Math.max(1, ...dow);
 
   view.innerHTML = `
-  <header class="top"><div class="top-titles"><small class="eyebrow">Where it went, where it's going</small><h1 class="title-glow title-long">Cumulative insights</h1></div></header>
+  <header class="top"><div class="top-titles"><small class="eyebrow">Where it went, where it's going</small><h1 class="title-glow title-long">Cumulative insights</h1></div>
+    <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <div class="month-switch">
     <button class="icon-btn sm" data-act="prev" aria-label="Previous month">${icon("left")}</button>
     <span class="month-name">${esc(monthName(month))}</span>
@@ -147,6 +148,7 @@ export async function render(view, ctx, sub) {
 
   let picked = null;
   actions(view, {
+    settings: () => ctx.go("settings"),
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
     report: () => ctx.go("insights/report"),

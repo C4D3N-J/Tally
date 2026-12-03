@@ -16,7 +16,8 @@ export async function render(view, ctx) {
   view.innerHTML = `
   <header class="top"><button class="icon-btn" data-act="back" aria-label="Back">${icon("left")}</button>
     <div class="top-titles center"><small class="eyebrow">Cumulative</small><h1 class="title-glow">Cash report</h1></div>
-    <button class="icon-btn" data-act="today" aria-label="Jump to today">${icon("cal")}</button></header>
+    <button class="icon-btn" data-act="today" aria-label="Jump to today">${icon("cal")}</button>
+    <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <p class="fine center cr-intro">The balance after every day: what you came into the month with, plus income, minus expenses. Repeating payments still to come are marked <em class="sched">Expected</em>.</p>
   ${months.length ? `<div class="cr-bar" aria-live="polite">
     <div class="cr-brow"><span class="cr-bday"><small class="cr-bdate"></small><b class="cr-bbal"></b></span>
@@ -76,6 +77,7 @@ export async function render(view, ctx) {
   requestAnimationFrame(() => requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); paintBar(); }); }); }));
 
   actions(view, {
+    settings: () => ctx.go("settings"),
     back: () => history.back(),
     today: () => jump(true),
     expected: (el) => { const x = months.flatMap((m) => m.days.flatMap((d) => d.items)).find((i) => i.id === el.dataset.id); if (x) openEntry(ctx, { expected: x, from: el }); },

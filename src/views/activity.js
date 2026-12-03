@@ -12,7 +12,8 @@ export async function render(view, ctx) {
   const isNow = month === thisMonth();
   view.innerHTML = `
   <header class="top"><div class="top-titles"><small class="eyebrow">Every dollar</small><h1 class="title-glow">Activity</h1></div>
-    <button class="icon-btn" data-act="import" aria-label="Import CSV">${icon("upload")}</button></header>
+    <button class="icon-btn" data-act="import" aria-label="Import CSV">${icon("upload")}</button>
+    <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <div class="search rise" style="--i:0">${icon("search")}<input class="no-jelly" type="search" placeholder="Search everything" value="${esc(query)}" aria-label="Search"></div>
   <div class="chips-scroll filters rise" style="--i:1">
     ${[["all", "All"], ["out", "Expense"], ["in", "Income"], ...refs.categories.map((c) => ["c" + c.id, c.emoji + " " + c.name])]
@@ -61,6 +62,7 @@ export async function render(view, ctx) {
       view.querySelector(".month-name").textContent = query ? "All time" : monthName(month); paint(); }, 160);
   });
   actions(view, {
+    settings: () => ctx.go("settings"),
     filter: (el) => { filter = el.dataset.f; view.querySelectorAll(".filters .chip").forEach((c) => c.classList.toggle("on", c === el)); paint(); },
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
