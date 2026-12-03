@@ -108,3 +108,18 @@ test("a repeating save is projected with its saved amount and no cash effect", (
   const out = projectRecurring(reps, "2026-12-03", "2027-02-28");
   assert.deepEqual(out.map((x) => [x.date, x.amount, x.saved]), [["2027-01-02", 0, 100000], ["2027-02-02", 0, 100000]]);
 });
+
+test("months ahead spend each budget in full, less what's already going out in that category, spread evenly", async () => {
+  const { projectBudgets } = await import("../src/cash.js");
+  const cats = [{ id: 1, name: "Groceries", kind: "expense", budget: 60000 }, { id: 2, name: "Subs", kind: "expense", budget: 6000 },
+    { id: 3, name: "Income", kind: "income", budget: 0 }];
+  const items = [{ id: "p1", date: "2027-01-05", amount: -5500, categoryId: 2, projected: true }, { id: 7, date: "2026-12-02", amount: -9999, categoryId: 1 }];
+  const out = projectBudgets(cats, items, "2026-12", "2027-01");
+  const jan = out.filter((x) => x.date.startsWith("2027-01"));
+  assert.equal(out.length, jan.length);   // nothing for this month
+  const sum = (c) => jan.filter((x) => x.categoryId === c).reduce((s, x) => s - x.amount, 0);
+  assert.equal(sum(1), 60000);
+  assert.equal(sum(2), 500);              // R60 budget, R55 already repeating
+  assert.equal(new Set(jan.filter((x) => x.categoryId === 1).map((x) => x.date)).size, 31);
+  assert.ok(jan.every((x) => x.budget && x.projected));
+});

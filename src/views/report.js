@@ -19,7 +19,7 @@ export async function render(view, ctx) {
     <div class="top-titles center"><small class="eyebrow">Cumulative</small><h1 class="title-glow">Cash report</h1></div>
     <button class="icon-btn" data-act="today" aria-label="Jump to today">${icon("cal")}</button>
     <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
-  <p class="fine center cr-intro">The balance after every day: what you came into the month with, plus income, minus expenses. Repeating payments still to come are marked <em class="sched">Expected</em>.</p>
+  <p class="fine center cr-intro">The balance after every day: what you came into the month with, plus income, minus expenses. Repeating payments still to come are marked <em class="sched">Expected</em>. Months ahead count every budget as spent in full.</p>
   ${months.length ? `<div class="cr-bar" aria-live="polite">
     <div class="cr-brow"><span class="cr-bday"><small class="cr-bdate"></small><b class="cr-bbal"></b></span>
       <span class="cr-mend"><small class="cr-bmonth"></small><b class="cr-bleft"></b></span></div>
@@ -88,13 +88,17 @@ export async function render(view, ctx) {
 
 function month(m, refs, t) {
   const ahead = m.key > t.slice(0, 7);
+  // budgets spent in full (months ahead) are one line in the header, not a row on every day
+  const budgets = m.days.reduce((s, d) => s - d.items.filter((x) => x.budget).reduce((a, x) => a + x.amount, 0), 0);
+  const shown = m.days.map((d) => ({ ...d, items: d.items.filter((x) => !x.budget) })).filter((d) => d.items.length);
   return `<section class="cr-month" data-m="${m.key}">
     <header class="cr-mhead">
       <div class="cr-mrow"><b class="cr-mname">${esc(monthName(m.key))}</b>
         <span class="cr-mend"><small>${ahead || m.key === t.slice(0, 7) ? "Left at month end" : "Left"}</small><b class="${m.end < 0 ? "neg" : ""}">${money(m.end, { whole: true })}</b></span></div>
       <div class="cr-mflow"><span>In with <b>${money(m.start, { whole: true })}</b></span><span class="pos">+${money(m.income, { whole: true })}</span><span>−${money(m.spent, { whole: true })}</span></div>
+      ${budgets ? `<p class="cr-budgets">Includes <b>${money(budgets, { whole: true })}</b> of budgets, counted as spent evenly through the month</p>` : ""}
     </header>
-    ${m.days.length ? m.days.map((d) => day(d, m, refs, t)).join("") : `<p class="fine center">Nothing this month.</p>`}
+    ${shown.length ? shown.map((d) => day(d, m, refs, t)).join("") : `<p class="fine center">Nothing this month.</p>`}
   </section>`;
 }
 

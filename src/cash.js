@@ -21,6 +21,40 @@ export function projectRecurring(reps, after, until) {
   return out;
 }
 
+/**
+ * Months that are still to come assume every budget is spent in full (this month counts only what you've actually
+ * spent). For each month after `afterMonth` up to `toMonth`, each budgeted expense category gets what's left of its
+ * budget once its scheduled and repeating payments that month are taken off, spread evenly over the month's days
+ * (cents left over go on the first days). Items are marked `budget: true` and `projected: true`.
+ * categories: [{ id, name, kind, budget }]. items: transactions plus projected repeating items.
+ */
+export function projectBudgets(categories, items, afterMonth, toMonth) {
+  const budgeted = categories.filter((c) => c.kind === "expense" && c.budget > 0);
+  if (!budgeted.length) return [];
+  const used = {};   // "YYYY-MM|categoryId" -> cents already going out in that category that month
+  for (const t of items) {
+    if (t.amount >= 0 || t.transfer || t.saved) continue;
+    const k = t.date.slice(0, 7) + "|" + t.categoryId;
+    used[k] = (used[k] || 0) - t.amount;
+  }
+  const out = [];
+  for (let key = shiftMonth(afterMonth, 1); key <= toMonth; key = shiftMonth(key, 1)) {
+    const { days } = monthBounds(key);
+    for (const c of budgeted) {
+      const left = Math.max(0, c.budget - (used[key + "|" + c.id] || 0));
+      if (!left) continue;
+      const per = Math.floor(left / days), extra = left - per * days;
+      for (let d = 1; d <= days; d++) {
+        const amt = per + (d <= extra ? 1 : 0);
+        if (!amt) continue;
+        const date = `${key}-${String(d).padStart(2, "0")}`;
+        out.push({ id: `b${c.id}-${date}`, date, amount: -amt, categoryId: c.id, payee: c.name, projected: true, budget: true });
+      }
+    }
+  }
+  return out;
+}
+
 /** Leave out expected items that are already there as a transaction on the same day (one added ahead of time, e.g.
  *  "it's the 23 Jan one"), so they aren't counted twice. */
 export function dropPosted(projected, txns) {

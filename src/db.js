@@ -133,11 +133,12 @@ export async function balances() {
 
 /**
  * Everything the cash report needs: the accounts' opening total, every transaction, and the repeating payments
- * expected between tomorrow and the end of next month (or of `upTo`, "YYYY-MM", if that's later). Archived accounts are left out, like the Home balance.
+ * expected between tomorrow and the end of next month (or of `upTo`, "YYYY-MM", if that's later). Months after this
+ * one also spend each budget in full, spread over the month (projectBudgets). Archived accounts are left out, like the Home balance.
  */
 export async function cashTimelineData(upTo) {
-  const { projectRecurring, cashTimeline, dropPosted } = await import("./cash.js");
-  const [accounts, txns, reps] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray()]);
+  const { projectRecurring, projectBudgets, cashTimeline, dropPosted } = await import("./cash.js");
+  const [accounts, txns, reps, categories] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray(), db.categories.toArray()]);
   const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
   // always through next month; further when a later month is being looked at, so its projection is complete
@@ -146,6 +147,8 @@ export async function cashTimelineData(upTo) {
   const until = monthBounds(toMonth).end;
   const projected = dropPosted(projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until), txns);
   const items = [...txns.filter((t) => live.has(t.accountId)), ...projected];
+  // months still to come count every budget as spent in full; this month only counts what's actually been spent
+  items.push(...projectBudgets(categories, items, today().slice(0, 7), toMonth));
   return { months: cashTimeline({ opening, items, toMonth }), opening };
 }
 

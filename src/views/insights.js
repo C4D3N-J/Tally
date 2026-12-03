@@ -73,9 +73,10 @@ export async function render(view, ctx, sub) {
   let biggest = null;
   for (const t of sum.list) {
     if (t.amount >= 0) continue;
+    const [y, m, d] = t.date.split("-").map(Number);
+    if (t.budget) { dow[(new Date(y, m - 1, d).getDay() + 6) % 7] -= t.amount; continue; }   // a budget spent in full: not a place
     const k = t.payee || refs.cat[t.categoryId]?.name || "Other";
     payees[k] = (payees[k] || 0) - t.amount;
-    const [y, m, d] = t.date.split("-").map(Number);
     dow[(new Date(y, m - 1, d).getDay() + 6) % 7] -= t.amount;
     if (!biggest || t.amount < biggest.amount) biggest = t;
   }
@@ -91,7 +92,7 @@ export async function render(view, ctx, sub) {
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
 
-  ${future ? `<div class="proj-banner rise">${icon("trend")}<div><b>Projected values</b><small>From what's scheduled and your repeating items as of today. It will change as you add income and expenses before ${esc(mName)}.</small></div></div>` : ""}
+  ${future ? `<div class="proj-banner rise">${icon("trend")}<div><b>Projected values</b><small>From what's scheduled, your repeating items, and every budget spent in full. It will change as you add income and expenses before ${esc(mName)}.</small></div></div>` : ""}
 
   ${kpi ? `<div class="stat-grid">${kpi.map((k, i) => `
     <div class="card stat tilt rise" style="--i:0"><small>${esc(k.label)}</small><b data-n="${k.v}" class="${k.v < 0 ? "neg" : ""}">${money(0, { whole: true })}</b>
