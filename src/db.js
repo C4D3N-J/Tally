@@ -126,13 +126,13 @@ export async function balances() {
  * expected between tomorrow and the end of next month. Archived accounts are left out, like the Home balance.
  */
 export async function cashTimelineData() {
-  const { projectRecurring, cashTimeline } = await import("./cash.js");
+  const { projectRecurring, cashTimeline, dropPosted } = await import("./cash.js");
   const [accounts, txns, reps] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray()]);
   const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
   const toMonth = shiftMonth(today().slice(0, 7), 1);
   const until = monthBounds(toMonth).end;
-  const projected = projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until);
+  const projected = dropPosted(projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until), txns);
   const items = [...txns.filter((t) => live.has(t.accountId)), ...projected];
   return { months: cashTimeline({ opening, items, toMonth }), opening };
 }
@@ -167,6 +167,9 @@ export async function postDueRecurring() {
   for (const r of due) {
     let next = r.next, guard = 0;
     while (next <= t && guard++ < 60) {
+      // already there (e.g. added ahead as "the 23 Jan one" and the schedule was moved back afterwards): don't add it twice
+      const have = await db.txns.where("date").equals(next).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
+      if (have) { next = addPeriod(next, r.every); continue; }
       await saveTxn({ date: next, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
       next = addPeriod(next, r.every);
       n++;

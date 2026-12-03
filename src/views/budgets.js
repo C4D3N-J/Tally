@@ -14,7 +14,7 @@ export async function render(view, ctx) {
   const [sum, plan, reps] = await Promise.all([monthSummary(month), monthPlan(refs.categories), db.recurring.orderBy("next").toArray()]);
   const expense = refs.categories.filter((c) => c.kind === "expense");
   const budgeted = expense.filter((c) => c.budget > 0);
-  const repCats = new Set(reps.filter((r) => r.active).map((r) => r.categoryId));
+  const repCats = new Set(reps.filter((r) => r.active && r.amount <= 0).map((r) => r.categoryId));
   const loose = expense.filter((c) => !c.budget && !repCats.has(c.id));
   const total = plan.total;
   const planned = new Set([...budgeted.map((c) => c.id), ...[...repCats]]);
@@ -23,7 +23,8 @@ export async function render(view, ctx) {
   const { days } = monthBounds(month);
   const pace = isNow ? new Date().getDate() / days : 1;
   const R = 92;
-  const repList = [...reps.filter((r) => r.amount <= 0), ...reps.filter((r) => r.amount > 0)];
+  // this page is the spending plan, so only money going out: repeating income (salary) lives in Settings > Repeating
+  const repList = reps.filter((r) => r.amount < 0 || (!r.amount && refs.cat[r.categoryId]?.kind !== "income"));
 
   view.innerHTML = `
   <header class="top"><div class="top-titles"><small class="eyebrow">Plan the month</small><h1 class="title-glow title-long">Budgets &amp; recurring payments</h1></div></header>
@@ -53,7 +54,7 @@ export async function render(view, ctx) {
     <button class="card add-plan rise" style="--i:${budgeted.length + 1}" data-act="addBudget">${icon("plus")}<span>Add a budget</span></button>
   </div>
 
-  <div class="sec-head"><h2>${reps.some((r) => r.amount > 0) ? "Recurring payments &amp; income" : "Recurring payments"}</h2><small class="sec-note">On a set date</small></div>
+  <div class="sec-head"><h2>Recurring payments</h2><small class="sec-note">On a set date</small></div>
   <div class="budget-list">
     ${repList.length ? `<div class="card list-card rise" style="--i:${budgeted.length + 2}">${repList.map((r) => repRow(r, refs, sum, month)).join("")}</div>` : ""}
     <button class="card add-plan rise" style="--i:${budgeted.length + 3}" data-act="addRepeat">${icon("plus")}<span>Add a recurring payment</span></button>

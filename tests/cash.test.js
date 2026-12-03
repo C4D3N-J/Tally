@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cashTimeline, projectRecurring, dailyBalances, lowestFrom } from "../src/cash.js";
+import { cashTimeline, projectRecurring, dailyBalances, lowestFrom, dropPosted } from "../src/cash.js";
 
 const t = (id, date, amount, extra = {}) => ({ id, date, amount, ...extra });
 
@@ -60,4 +60,12 @@ test("daily balances and the lowest point ahead", () => {
   assert.equal(daily[9], 5000);
   assert.equal(daily[30], 305000);
   assert.deepEqual(lowestFrom(months, "2026-12-03"), { now: 30000, low: { date: "2026-12-10", bal: 5000 } });
+});
+
+test("an expected item already added ahead of time isn't counted twice", () => {
+  // salary added ahead as "the 23 Jan one", then the schedule moved back to 23 Dec
+  const reps = [{ id: 7, active: 1, amount: 923045, every: "month", next: "2026-12-23", categoryId: 20, accountId: 1, payee: "salary", fromCategory: 1 }];
+  const txns = [{ id: 1, date: "2027-01-23", amount: 923045, categoryId: 20, accountId: 1 }];
+  const p = dropPosted(projectRecurring(reps, "2026-12-03", "2027-01-31"), txns);
+  assert.deepEqual(p.map((x) => x.date), ["2026-12-23"]);
 });

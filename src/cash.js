@@ -13,11 +13,19 @@ export function projectRecurring(reps, after, until) {
     let d = r.next, guard = 0;
     while (d <= until && guard++ < 400) {
       if (d > after) out.push({ id: `p${r.id}-${d}`, date: d, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId,
-        payee: r.payee, recurringId: r.id, projected: true });
+        payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true });
       d = addPeriod(d, r.every);
     }
   }
   return out;
+}
+
+/** Leave out expected items that are already there as a transaction on the same day (one added ahead of time, e.g.
+ *  "it's the 23 Jan one"), so they aren't counted twice. */
+export function dropPosted(projected, txns) {
+  const have = new Set();
+  for (const t of txns) { have.add(`r${t.recurringId}|${t.date}`); have.add(`c${t.categoryId}|${t.date}`); }
+  return projected.filter((p) => !have.has(`r${p.recurringId}|${p.date}`) && !(p.fromCategory && have.has(`c${p.categoryId}|${p.date}`)));
 }
 
 /**
