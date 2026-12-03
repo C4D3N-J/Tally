@@ -108,7 +108,8 @@ jobs:
           tag_name: v${{ env.VERSION_NAME }}
           name: Tally ${{ env.VERSION_NAME }}${{ env.SIGNED == 'test' && ' (test signature)' || '' }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.ref != 'refs/heads/main' || env.SIGNED == 'test' }}
+          # only test-signed builds are pre-releases, so /releases/latest (the website's Download button) finds real ones
+          prerelease: ${{ env.SIGNED == 'test' }}
           files: out/*.apk
           body: |
             Built from `${{ github.ref_name }}` at ${{ github.sha }}.
@@ -116,3 +117,5 @@ jobs:
             Signing SHA-1 (for Google sign-in setup): `${{ env.SIGNING_SHA1 }}`
 
             Install: open this page on your phone, tap the `.apk` below, then allow your browser to install apps if Android asks.
+
+            ⚠️ Tally is free and provided as is, without warranty: use it at your own risk and keep your own backups. By downloading, installing or using it you agree to the [Terms of Use](https://c4d3n-j.github.io/Tally/terms.html) and [Privacy Policy](https://c4d3n-j.github.io/Tally/privacy.html).

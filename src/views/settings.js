@@ -5,6 +5,7 @@ import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
 import { buzz, sparksAt, confetti, pop } from "../fx.js";
 import { swatches, emojiPicker, wirePickers, editCategory } from "./category.js";
 import { pickSheet } from "../pickers.js";
+import { TERMS_URL, PRIVACY_URL } from "../terms.js";
 import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow } from "../drive.js";
 
 export const THEMES = [
@@ -69,7 +70,13 @@ export async function render(view, ctx, sub) {
     <button class="set-row" data-act="demo"><span>${icon("spark")}<b>Add demo data</b></span></button>
     <button class="set-row danger" data-act="wipe"><span>${icon("trash")}<b>Erase everything</b></span></button>
   </section>
-  <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}</p>`;
+
+  <section class="card settings-list rise" style="--i:5">
+    <a class="set-row" href="${TERMS_URL}" target="_blank" rel="noopener"><span>${icon("file")}<b>Terms of use</b></span><small>${icon("right")}</small></a>
+    <a class="set-row" href="${PRIVACY_URL}" target="_blank" rel="noopener"><span>${icon("check")}<b>Privacy policy</b></span><small>${icon("right")}</small></a>
+  </section>
+  <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}<br>
+    Free for personal use · provided as is, use at your own risk</p>`;
   if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
 
   actions(view, {

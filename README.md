@@ -11,7 +11,7 @@ Your money stays on your phone: no account, no server, no ads, no tracking.
 [![Android 8+](https://img.shields.io/badge/Android-8%2B-34d399)](#install)
 [![Free for personal use](https://img.shields.io/badge/license-personal%20use-a855f7)](LICENSE)
 
-[**Download**](https://github.com/C4D3N-J/Tally/releases/latest) · [Website](https://c4d3n-j.github.io/Tally/) · [Privacy](https://c4d3n-j.github.io/Tally/privacy.html)
+[**Download**](https://github.com/C4D3N-J/Tally/releases/latest) · [Website](https://c4d3n-j.github.io/Tally/) · [Terms](https://c4d3n-j.github.io/Tally/terms.html) · [Privacy](https://c4d3n-j.github.io/Tally/privacy.html)
 
 <br>
 
@@ -64,6 +64,13 @@ an app from an unknown source. That's normal for apps installed this way.
 
 > **Tip:** turn on Google Drive backup, or export a backup from Settings now and then. Uninstalling an Android app
 > erases its data.
+
+> [!WARNING]
+> **Use at your own risk.** Tally is free and provided **as is**, without warranty of any kind. It isn't financial
+> advice, its figures and projections can be wrong, and you're responsible for your own data and backups. To the
+> maximum extent permitted by law, the author isn't liable for any loss, including lost data or money. By downloading,
+> installing or using Tally you agree to the [Terms of Use](https://c4d3n-j.github.io/Tally/terms.html) and
+> [Privacy Policy](https://c4d3n-j.github.io/Tally/privacy.html).
 
 ---
 
@@ -158,4 +165,11 @@ No client ID or secret goes in the code. Everything else in Tally works without 
 
 ## License
 
-Free for personal, non-commercial use: download it, use it, and change it for yourself. See [LICENSE](LICENSE).
+Free for personal, non-commercial use: download it, use it, and change it for yourself.
+
+**No commercial spin-offs.** You may not clone, fork, rebrand or build on Tally (its code or its design) to make any
+product or service that earns money, whether by selling it, subscriptions, ads, in-app purchases or selling data,
+without the author's written permission.
+
+Provided as is, with no warranty and no liability, and subject to the
+[Terms of Use](https://c4d3n-j.github.io/Tally/terms.html). See [LICENSE](LICENSE).

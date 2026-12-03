@@ -9,11 +9,27 @@ You may, free of charge:
   - share unmodified copies of this repository or of the official APKs with others, free of charge,
     as long as this licence comes with them.
 
-You may not, without written permission from the author:
+You may not, without the author's prior written permission:
 
-  - sell Tally or a version of it, or include it in anything that's sold;
-  - use it, or code from it, in a commercial product or service;
-  - publish a changed version under the name "Tally" or in a way that suggests it comes from the author.
+  - spin off, clone, fork, rebrand or build on Tally, its design or its code (in whole or in part) to make any
+    product, app, service or website from which you, or anyone else, gain financially;
+  - sell Tally or any version of it, charge for it, put it behind a paywall or subscription, or include it in
+    anything that's sold;
+  - make money from Tally or a version of it in any other way, including advertising, in-app purchases,
+    sponsorships, donations requested for a version of it, data collection or selling user data;
+  - use Tally, or code from it, in a commercial product or service, or for a business;
+  - publish a changed version under the name "Tally", with its look and feel, or in any way that suggests it comes
+    from or is endorsed by the author.
 
-Tally is provided "as is", without warranty of any kind. The author is not liable for any loss or damage arising
-from its use, including lost or incorrect financial data. Keep your own backups.
+Any of these without permission ends your rights under this licence immediately, and the author reserves all
+rights and remedies, including claiming any money made in breach of it.
+
+Use at your own risk. Tally is provided free of charge, "as is", without warranty of any kind, express or implied,
+including fitness for a particular purpose, accuracy and non-infringement. It is not financial advice. To the maximum
+extent permitted by law, the author is not liable for any loss or damage of any kind arising from Tally or its use,
+including lost, wrong or incomplete data, financial loss, and decisions made using it. You agree to indemnify and hold
+the author harmless against any claim arising from your use of Tally, your breach of this licence, or any copy or
+changed version of Tally you build, share or publish. Keep your own backups.
+
+Using Tally also means accepting its Terms of Use (https://c4d3n-j.github.io/Tally/terms.html) and Privacy Policy
+(https://c4d3n-j.github.io/Tally/privacy.html). This licence is governed by the laws of the Republic of South Africa.

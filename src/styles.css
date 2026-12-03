@@ -962,3 +962,14 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .time-grid.hours { grid-template-columns: repeat(6, 1fr); }
 .time-grid.mins { grid-template-columns: repeat(4, 1fr); }
 .time-grid .chip { justify-content: center; padding: 9px 0; font-variant-numeric: tabular-nums; }
+
+/* "Before you start": the one-time use-at-your-own-risk sheet */
+.terms-gate h2 { margin: 2px 0 8px; font-size: 22px; }
+.terms-gate .terms-ic { font-size: 30px; line-height: 1; }
+.terms-gate p { margin: 0 0 8px; color: var(--ink-2); font-size: 14.5px; line-height: 1.45; }
+.terms-gate ul { margin: 0 0 12px; padding-left: 20px; color: var(--ink-2); font-size: 14.5px; line-height: 1.45; }
+.terms-gate li { margin: 4px 0; list-style: disc; }
+.terms-gate li::marker { color: var(--ink-3); }
+.terms-gate b { color: var(--ink); }
+.terms-gate a { color: var(--accent-2); }
+a.set-row { color: inherit; text-decoration: none; }

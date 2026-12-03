@@ -17,7 +17,7 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   const ctx = await b.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.8 });
   const p = await ctx.newPage();
   const errs = []; p.on("pageerror", (e) => errs.push(e.message));
-  await p.addInitScript(() => localStorage.setItem("tally-look", JSON.stringify({ intro: "off" })));
+  await p.addInitScript(() => { localStorage.setItem("tally-look", JSON.stringify({ intro: "off" })); if (!sessionStorage.getItem("probe-terms")) localStorage.setItem("tally-terms", "2026-12-03"); });
   await p.goto(URL); await p.waitForTimeout(2500);
   // demo data, so every page has its full set of cards and charts
   const demo = p.locator('[data-act="demo"]'); if (await demo.count()) { await demo.first().click(); await p.waitForTimeout(2500); }
@@ -47,6 +47,11 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await p.goto(URL + "#/home"); await p.waitForTimeout(1500);
   await p.tap(".fab"); fails += await measure("add window", WINDOW);
   await p.tap("[data-other]"); fails += await measure("add + new category", WINDOW);
+  // the one-time "Before you start" (terms) sheet, as a first-time user sees it on Home
+  await p.evaluate(() => { localStorage.removeItem("tally-terms"); sessionStorage.setItem("probe-terms", "1"); });
+  await p.goto(URL + "#/home"); await p.reload(); await p.waitForTimeout(2500);
+  fails += await measure("terms window", WINDOW);
+  await p.tap("[data-agree]");
   console.log(errs.length ? "page errors: " + errs.join(" | ") : "no page errors");
   await b.close();
   if (errs.length) fails++;

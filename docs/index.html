@@ -44,6 +44,8 @@
   .shots figcaption { color: var(--ink-3); font-size: 13px; text-align: center; margin-top: 8px; }
   .privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .privacy .card b { color: var(--good); }
+  .disclaimer { margin-top: 22px; border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.06); }
+  .disclaimer b { color: #fbbf24; }
   ol.steps { padding-left: 22px; color: var(--ink-2); }
   ol.steps li { margin: 8px 0; }
   ol.steps b { color: var(--ink); }
@@ -62,7 +64,7 @@
   <header class="top">
     <img src="icon.svg" alt="">
     <b>Tally</b>
-    <nav><a class="hide-sm" href="#features">Features</a><a href="privacy.html">Privacy</a><a href="https://github.com/C4D3N-J/Tally">GitHub</a></nav>
+    <nav><a class="hide-sm" href="#features">Features</a><a class="hide-sm" href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="https://github.com/C4D3N-J/Tally">GitHub</a></nav>
   </header>
 
   <div class="hero">
@@ -73,7 +75,7 @@
         <a class="btn primary" href="https://github.com/C4D3N-J/Tally/releases/latest">Download for Android</a>
         <a class="btn ghost" href="#features">See what it does</a>
       </div>
-      <p class="fine">Free for personal use · Android 8 or newer · installs as an APK from GitHub</p>
+      <p class="fine">Free for personal use · Android 8 or newer · installs as an APK from GitHub<br>Provided as is: use at your own risk. Downloading it means you accept the <a href="terms.html">terms of use</a>.</p>
     </div>
     <div class="phone"><img src="screenshots/home.webp" alt="Tally's home screen showing what's left at the end of the month, budgets and upcoming payments" width="780" height="1688"></div>
   </div>
@@ -130,10 +132,12 @@
       <li>To update later, install the newer APK over the top. Your data stays.</li>
     </ol>
     <p class="fine">Tally isn't on the Play Store, so Android may warn you that it's from an unknown source. That's normal for apps installed this way.</p>
+    <div class="card disclaimer"><h3>⚠️ Use at your own risk</h3><p>Tally is free and provided <b>as is</b>, without any warranty. It isn't financial advice, its figures and projections can be wrong, and you're responsible for your own data and backups. The author isn't liable for any loss, including lost data or money. It's for personal, non-commercial use only: no one may spin off, clone or rebrand it to make money. By downloading, installing or using Tally you agree to the <a href="terms.html">terms of use</a> and <a href="privacy.html">privacy policy</a>.</p></div>
   </section>
 
   <footer>
-    <span>Tally · free for personal use</span>
+    <span>Tally · free for personal use · provided as is, use at your own risk</span>
+    <a href="terms.html">Terms of use</a>
     <a href="privacy.html">Privacy policy</a>
     <a href="https://github.com/C4D3N-J/Tally">Source on GitHub</a>
     <a href="https://github.com/C4D3N-J/Tally/issues">Questions or problems</a>
