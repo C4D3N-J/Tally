@@ -43,3 +43,23 @@ export const driveSchedule = (o) => call("setSchedule", o);
 export const driveBackupNow = async () => { await writeSnapshot(); return call("backupNow"); };
 export const driveList = () => call("listBackups");
 export const driveDownload = (id) => call("download", { id });
+export const driveAllowBackground = () => call("allowBackground");
+
+/**
+ * Catch up on a missed daily backup. Android (Samsung especially) can hold the daily job back for a long time while
+ * Tally is closed, or drop it. So when the app opens or comes back to the front: put the job back if it's gone, and
+ * if the last scheduled time has passed without a backup, back up now, quietly (no Google screens). Resolves with
+ * "done", "signin" (Google needs you), "failed", or null (nothing needed).
+ */
+let lastCatchUp = 0;
+export async function driveCatchUp() {
+  if (!Plugin || Date.now() - lastCatchUp < 10 * 60e3) return null;
+  lastCatchUp = Date.now();
+  let st;
+  try { st = await Plugin.ensure(); } catch { return null; }
+  if (!st.email || !st.enabled || !st.nextRunAt) return null;
+  const lastDue = st.nextRunAt - 864e5;   // the scheduled time that most recently passed
+  if (st.lastBackupAt >= lastDue || Date.now() < lastDue) return null;
+  try { await writeSnapshot(); await Plugin.backupNow({ quiet: true }); return "done"; }
+  catch (err) { return err?.code === "signin" ? "signin" : "failed"; }
+}

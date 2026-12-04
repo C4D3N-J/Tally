@@ -10,7 +10,7 @@ import { openEntry } from "./views/entry.js";
 import { playIntro, introMode } from "./intro.js";
 import { startSky } from "./sky.js";
 import { upgrade } from "./pickers.js";
-import { watchForBackup, driveStatus } from "./drive.js";
+import { watchForBackup, driveStatus, driveCatchUp } from "./drive.js";
 import { termsAccepted, requireTerms } from "./terms.js";
 
 const views = {
@@ -193,10 +193,19 @@ async function boot() {
     await requireTerms();   // use at your own risk: once, before anything else
   }
   if (posted) toast(`Added ${posted} repeating item${posted === 1 ? "" : "s"} that came due`);
-  // a Drive backup that's stopped working (e.g. needs signing in again) shouldn't go unnoticed
-  driveStatus().then((d) => {
-    if (d.email && d.enabled && d.lastError && d.lastErrorAt > d.lastBackupAt) toast(`Drive backup didn't run: ${d.lastError}`, { tone: "bad", action: "Fix", onAction: () => ctx.go("settings") });
-  }).catch(() => {});
+  // Drive: catch up on a missed daily backup (Android often holds the job back while Tally is closed), now and each
+  // time Tally comes back to the front. A backup that's stopped working shouldn't go unnoticed either.
+  const catchUp = async () => {
+    const r = await driveCatchUp();
+    if (r === "done") toast("Backed up to Drive");
+    else if (r === "signin") toast("Drive backup needs you to sign in again", { tone: "bad", action: "Fix", onAction: () => ctx.go("settings") });
+    else if (r === "failed") {
+      const d = await driveStatus().catch(() => ({}));
+      toast(`Drive backup didn't run: ${d.lastError || "no connection?"}`, { tone: "bad", action: "Fix", onAction: () => ctx.go("settings") });
+    }
+  };
+  setTimeout(catchUp, 4000);   // after the snapshot that watchForBackup writes on start
+  if (Capacitor.isNativePlatform()) App.addListener("resume", () => setTimeout(catchUp, 1500));
 
   if (Capacitor.isNativePlatform()) {
     App.addListener("backButton", () => {

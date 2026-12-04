@@ -110,6 +110,7 @@ public class DriveBackupPlugin extends Plugin {
         o.put("lastError", p.getString("lastError", null));
         o.put("lastErrorAt", p.getLong("lastErrorAt", 0));
         o.put("snapshotAt", p.getLong("snapshotAt", 0));
+        o.put("batteryOk", DriveBackup.batteryOk(ctx()));
         o.put("nextRunAt", p.getBoolean("enabled", false) && p.getString("email", null) != null ? DriveBackup.nextRun(p.getInt("hour", 2), p.getInt("minute", 0)) : 0);
         return o;
     }
@@ -125,9 +126,43 @@ public class DriveBackupPlugin extends Plugin {
         call.resolve(status());
     }
 
+    /** On app open: put the daily job back if Android dropped it. Resolves with status (plus `rescheduled`). */
+    @PluginMethod
+    public void ensure(PluginCall call) {
+        io.execute(() -> {
+            boolean again = DriveBackup.ensureScheduled(ctx());
+            JSObject o = status();
+            o.put("rescheduled", again);
+            call.resolve(o);
+        });
+    }
+
+    /** Ask Android to let Tally run in the background without battery limits, so the daily backup isn't held back. */
+    @PluginMethod
+    public void allowBackground(PluginCall call) {
+        try {
+            android.content.Intent i;
+            if (!DriveBackup.batteryOk(ctx())) {
+                i = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + ctx().getPackageName()));
+            } else {
+                i = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + ctx().getPackageName()));
+            }
+            getActivity().startActivity(i);
+            call.resolve(status());
+        } catch (Exception e) {
+            try {
+                getActivity().startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                call.resolve(status());
+            } catch (Exception e2) { call.reject(msg(e2)); }
+        }
+    }
+
     @PluginMethod
     public void backupNow(PluginCall call) {
-        withToken(call, true, (token) -> {
+        // quiet: the catch-up when the app opens. Never shows Google's screens; fails with code "signin" instead.
+        withToken(call, !Boolean.TRUE.equals(call.getBoolean("quiet", false)), (token) -> {
             JSONObject f = DriveBackup.run(ctx(), token);
             JSObject o = status();
             o.put("file", JSObject.fromJSONObject(f));

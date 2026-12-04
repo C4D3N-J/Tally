@@ -6,7 +6,7 @@ import { buzz, sparksAt, confetti, pop } from "../fx.js";
 import { swatches, emojiPicker, wirePickers, editCategory } from "./category.js";
 import { pickSheet } from "../pickers.js";
 import { TERMS_URL, PRIVACY_URL } from "../terms.js";
-import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow } from "../drive.js";
+import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow, driveAllowBackground } from "../drive.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -297,7 +297,7 @@ function when(ms) {
   if (!ms) return "Never";
   const d = new Date(ms), t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5);
-  return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t}`;
+  return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : days === -1 ? `Tomorrow ${t}` : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t}`;
 }
 
 async function driveCard(el, ctx) {
@@ -314,7 +314,8 @@ async function driveCard(el, ctx) {
       <div class="set-row"><span>${icon("cloud")}<b class="drive-email">${esc(st.email)}</b></span><small>"Tally backups" folder</small></div>
       <label class="set-row"><span>${icon("repeat")}<b>Back up every day</b></span>
         <span class="switch"><input type="checkbox" data-drive-toggle ${st.enabled ? "checked" : ""}><i></i></span></label>
-      <button class="set-row ${st.enabled ? "" : "off"}" data-drive-act="time"><span>${icon("cal")}<b>At</b></span><small>${hhmm(st.hour, st.minute)} ${icon("right")}</small></button>
+      <button class="set-row ${st.enabled ? "" : "off"}" data-drive-act="time"><span>${icon("cal")}<b>At</b></span><small>${hhmm(st.hour, st.minute)}${st.enabled && st.nextRunAt ? ` · next ${esc(when(st.nextRunAt).toLowerCase())}` : ""} ${icon("right")}</small></button>
+      ${st.enabled && st.batteryOk === false ? `<button class="set-row drive-warn" data-drive-act="battery"><span>${icon("bolt")}<span class="stack"><b>Let it run while Tally is closed</b><small>Your phone's battery saver is holding the daily backup back. Tap and choose Allow.</small></span></span><small>${icon("right")}</small></button>` : ""}
       <div class="set-row"><span>${icon("check")}<b>Last backup</b></span><small class="${failed ? "neg" : ""}">${failed ? esc(st.lastError) : esc(when(st.lastBackupAt))}</small></div>
       <button class="set-row" data-drive-act="now"><span>${icon("upload")}<b>Back up now</b></span><small>${icon("right")}</small></button>
       <button class="set-row" data-drive-act="restore"><span>${icon("download")}<b>Restore from Drive</b></span><small>${icon("right")}</small></button>
@@ -332,6 +333,21 @@ async function driveCard(el, ctx) {
     const b = e.target.closest("[data-drive-act]");
     if (!b) return;
     const act = b.dataset.driveAct;
+    if (act === "battery") {
+      // Android's own "allow in the background" prompt (there's no other way to ask); check again when we're back
+      await driveAllowBackground().catch(() => {});
+      // the prompt is a small dialog, so the page may never count as hidden: check on return, and a little later too
+      let told = false;
+      const recheck = async () => {
+        if (document.visibilityState !== "visible") return;
+        try { st = await driveStatus(); } catch { return; }
+        paint();
+        if (st.batteryOk && !told) { told = true; document.removeEventListener("visibilitychange", recheck); toast("Daily backups can run in the background now"); }
+      };
+      document.addEventListener("visibilitychange", recheck);
+      for (const ms of [3000, 8000, 20000]) setTimeout(recheck, ms);
+      return;
+    }
     try {
       if (act === "signin") {
         busy(b, true);

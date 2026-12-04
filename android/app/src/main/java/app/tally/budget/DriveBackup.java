@@ -8,6 +8,7 @@ import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
 
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
@@ -198,6 +199,27 @@ final class DriveBackup {
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build();
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, req);
+    }
+
+    /** Schedule it again if it should be on but Android has no job for it (dropped after an update, a force stop,
+     *  or a battery saver). Returns true if it had to. Call off the main thread. */
+    static boolean ensureScheduled(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("enabled", false) || p.getString("email", null) == null) return false;
+        try {
+            for (WorkInfo w : WorkManager.getInstance(c).getWorkInfosForUniqueWork(WORK).get(5, TimeUnit.SECONDS)) {
+                WorkInfo.State st = w.getState();
+                if (st == WorkInfo.State.ENQUEUED || st == WorkInfo.State.RUNNING || st == WorkInfo.State.BLOCKED) return false;
+            }
+        } catch (Exception ignored) { /* can't tell: schedule it to be sure */ }
+        schedule(c);
+        return true;
+    }
+
+    /** Whether Android lets Tally run in the background without battery limits (Samsung's "Unrestricted"). */
+    static boolean batteryOk(Context c) {
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isIgnoringBatteryOptimizations(c.getPackageName());
     }
 
     static long nextRun(int hour, int minute) {
