@@ -137,7 +137,15 @@ export async function balances() {
  * one also spend each budget in full, spread over the month (projectBudgets). Archived accounts are left out, like the Home balance.
  */
 export async function cashTimelineData(upTo) {
-  const { projectRecurring, projectBudgets, cashTimeline, dropPosted } = await import("./cash.js");
+  const { cashTimeline } = await import("./cash.js");
+  const { opening, items, toMonth } = await cashInputs(upTo);
+  return { months: cashTimeline({ opening, items, toMonth }), opening };
+}
+
+/** What the timeline is built from: the opening balance, every transaction plus the expected repeating payments and
+ *  (months ahead) budgets, and the last month to show. The cash report adds test purchases to these. */
+export async function cashInputs(upTo) {
+  const { projectRecurring, projectBudgets, dropPosted } = await import("./cash.js");
   const [accounts, txns, reps, categories] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray(), db.categories.toArray()]);
   const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
@@ -149,7 +157,7 @@ export async function cashTimelineData(upTo) {
   const items = [...txns.filter((t) => live.has(t.accountId)), ...projected];
   // months still to come count every budget as spent in full; this month only counts what's actually been spent
   items.push(...projectBudgets(categories, items, today().slice(0, 7), toMonth));
-  return { months: cashTimeline({ opening, items, toMonth }), opening };
+  return { opening, items, toMonth };
 }
 
 // ---- writes -----------------------------------------------------------------------------------------------------

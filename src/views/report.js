@@ -3,16 +3,30 @@
 // in and went out, and what's left. Each day shows the balance at the end of that day, so you can see how low it gets
 // before pay day. Repeating payments that haven't come due yet are shown as "Expected" through the end of next month.
 // Opens scrolled to today.
-import { db, cashTimelineData } from "../db.js";
-import { esc, money, monthName, today, parseIso } from "../fmt.js";
-import { icon, actions } from "../ui.js";
+import { db, cashTimelineData, cashInputs, saveTxn } from "../db.js";
+import { esc, money, monthName, today, parseIso, shiftMonth, shortDate, currencySymbol } from "../fmt.js";
+import { icon, actions, sheet, confirmSheet, toast } from "../ui.js";
+import { affordTests, testsEnd } from "../cash.js";
+import { buzz, shake, pop } from "../fx.js";
 import { openEntry } from "./entry.js";
 import { txnLook } from "./rows.js";
 
+// Test purchases: "what if I bought this?" They live only while the app is open, never in your data, until you
+// tap "Buy it". See affordTests in cash.js for how the verdict is worked out.
+let tests = [];
+let nextTestId = 1;
+let focusDate = null;   // after adding or moving a test, open at its first payment instead of today
+
 export async function render(view, ctx) {
   const { refs } = ctx;
-  const { months } = await cashTimelineData();
   const t = today();
+  let months, verdict = null;
+  if (tests.length) {
+    // look far enough ahead to see the last payment, and three months past it
+    const base = await cashInputs(shiftMonth(testsEnd(tests), 3));
+    verdict = affordTests(base, tests, t);
+    months = verdict.months;
+  } else months = (await cashTimelineData()).months;
 
   view.innerHTML = `
   <header class="top"><button class="icon-btn" data-act="back" aria-label="Back">${icon("left")}</button>
@@ -20,10 +34,13 @@ export async function render(view, ctx) {
     <button class="icon-btn" data-act="today" aria-label="Jump to today">${icon("cal")}</button>
     <button class="icon-btn" data-act="settings" aria-label="Settings">${icon("gear")}</button></header>
   <p class="fine center cr-intro">The balance after every day: what you came into the month with, plus income, minus expenses. Repeating payments still to come are marked <em class="sched">Expected</em>. Months ahead count every budget as spent in full.</p>
+  ${verdict ? verdictCard(verdict, t) : `<button class="btn btn-quiet wi-open rise" data-act="testNew">${icon("plus")} Test a purchase<small>See if you can afford something before you buy it</small></button>`}
   ${months.length ? `<div class="cr-bar" aria-live="polite">
     <div class="cr-brow"><span class="cr-bday"><small class="cr-bdate"></small><b class="cr-bbal"></b></span>
       <span class="cr-mend"><small class="cr-bmonth"></small><b class="cr-bleft"></b></span></div>
     <div class="cr-mflow cr-bflow"></div>
+    ${verdict ? `<button class="cr-wi ${verdict.ok ? "is-ok" : "is-no"}" data-act="testTop">${icon(verdict.ok ? "check" : "x")} ${verdict.ok ? "You can afford it" : "Not right now"} · see why</button>`
+      : `<button class="cr-wi" data-act="testNew">${icon("plus")} Test a purchase</button>`}
   </div>` : ""}
   <div class="cr">${months.length ? months.map((m) => month(m, refs, t)).join("") : `<div class="empty-big">${icon("trend")}<p>Nothing to report yet.</p></div>`}</div>`;
 
@@ -68,19 +85,51 @@ export async function render(view, ctx) {
   const jump = (smooth) => {
     // today's day, or the last day before it; failing that, this month's header
     const days = [...view.querySelectorAll(".cr-day")];
-    const target = days.filter((d) => d.dataset.d <= t).at(-1) || view.querySelector(`.cr-month[data-m="${t.slice(0, 7)}"]`);
+    const to = focusDate || t;
+    const target = days.filter((d) => d.dataset.d <= to).at(-1) || view.querySelector(`.cr-month[data-m="${to.slice(0, 7)}"]`);
     if (!target) return;
     const y = target.getBoundingClientRect().top + scrollY - (bar?.offsetHeight || 0) - 6;
     scrollTo({ top: Math.max(0, y), behavior: smooth ? "smooth" : "auto" });
   };
   // after the page swap has put it on screen (it scrolls to the top as it lands)
   // days off screen are drawn at an estimated height until they come near, so re-aim once they've settled
-  requestAnimationFrame(() => requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); paintBar(); }); }); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); paintBar(); focusDate = null; }); }); }));
+
+  const again = async (date) => { focusDate = date || null; await ctx.refresh(); };
 
   actions(view, {
     settings: () => ctx.go("settings"),
     back: () => history.back(),
-    today: () => jump(true),
+    today: () => { focusDate = null; jump(true); },
+    testNew: async (el) => { const x = await testSheet(null, el); if (x) { tests.push(x); buzz.ok(); again(x.date); } },
+    test: async (el) => {
+      const cur = tests.find((x) => x.id === +el.dataset.test);
+      if (!cur) return;
+      const x = await testSheet(cur, el);
+      if (x === "delete") { tests = tests.filter((y) => y !== cur); again(); }
+      else if (x) { Object.assign(cur, x); again(cur.date); }
+    },
+    testMove: (el) => {
+      // move them all so the first payment lands on the first day that works
+      const first = tests.map((x) => x.date).sort()[0], to = el.dataset.to;
+      const days = Math.round((parseIso(to) - parseIso(first)) / 864e5);
+      for (const x of tests) { const d = parseIso(x.date); d.setDate(d.getDate() + days); x.date = isoOf(d); }
+      buzz.ok(); again(to);
+    },
+    testClear: () => { tests = []; again(); },
+    testTop: () => scrollTo({ top: 0, behavior: "smooth" }),
+    testBuy: async (el) => {
+      const n = tests.reduce((s, x) => s + Math.max(1, x.months || 1), 0);
+      const ok = await confirmSheet({ title: "Buy it for real?", yes: `Add ${n === 1 ? "it" : `${n} payments`}`, from: el,
+        body: `This adds ${n === 1 ? "the purchase" : `${n} payments`} to your transactions. Ones dated later show as Scheduled until their day.` });
+      if (!ok) return;
+      const acct = refs.accounts.find((a) => !a.archived) || refs.accounts[0];
+      const { testItems } = await import("../cash.js");
+      for (const p of testItems(tests)) await saveTxn({ date: p.date, amount: p.amount, payee: p.payee, note: p.part ? `Instalment ${p.part}` : "", accountId: acct?.id, categoryId: null });
+      tests = []; buzz.ok();
+      await again();
+      toast(n === 1 ? "Added" : `Added ${n} payments`);
+    },
     expected: (el) => { const x = months.flatMap((m) => m.days.flatMap((d) => d.items)).find((i) => i.id === el.dataset.id); if (x) openEntry(ctx, { expected: x, from: el }); },
     edit: async (el) => { const txn = await db.txns.get(+el.dataset.id); if (txn) openEntry(ctx, { txn, from: el }); },
   });
@@ -115,10 +164,82 @@ function day(d, m, refs, t) {
 const dayName = (s) => parseIso(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 function item(x, refs) {
+  if (x.whatIf) return `<button class="cr-item is-whatif" data-act="test" data-test="${x.testId}">
+    <span class="row-ic sm wi-ic">${icon("spark")}</span>
+    <span class="row-main"><b>${esc(x.payee || "Test purchase")}</b><small><em class="sched wi-tag">What if</em>${x.part ? ` · ${esc(x.part)}` : ""}</small></span>
+    <span class="row-amt">${money(x.amount, { sign: true })}</span></button>`;
   const L = txnLook(x, refs);
   const sub = [x.projected ? `<em class="sched">Expected</em>` : "", esc(L.cat), x.recurringId ? "↻" : ""].filter(Boolean).join(" · ");
   const inner = `<span class="row-ic sm" style="--c:${L.color}">${esc(L.emoji)}</span>
     <span class="row-main"><b>${esc(L.title)}</b><small>${sub}</small></span>
     ${L.amt}`;
   return `<button class="cr-item ${x.projected ? "is-proj" : ""}" data-act="${x.projected ? "expected" : "edit"}" data-id="${x.id}">${inner}</button>`;
+}
+
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function verdictCard(v, t) {
+  const total = tests.reduce((s, x) => s + x.amount * Math.max(1, x.months || 1), 0);
+  const already = v.baseLow.bal < 0;
+  const head = v.ok ? "You can afford it" : "Not right now";
+  const lowLine = `${v.ok ? "Lowest balance" : "You'd drop to"} <b class="${v.low.bal < 0 ? "neg" : ""}">${money(v.low.bal, { whole: true })}</b> on ${esc(shortDate(v.low.date))}`;
+  const why = !v.ok && already ? `<p class="wi-line">You're already expected to dip to ${money(v.baseLow.bal, { whole: true })} on ${esc(shortDate(v.baseLow.date))} without it.</p>` : "";
+  const fix = v.ok ? "" : v.earliest
+    ? `<button class="btn btn-primary wi-move" data-act="testMove" data-to="${v.earliest}">${icon("cal")} It fits from ${esc(shortDate(v.earliest))}: move it there</button>`
+    : `<p class="wi-line">It doesn't fit in the next few months as things stand. Try a smaller amount or more instalments.</p>`;
+  return `<section class="card wi-card ${v.ok ? "is-ok" : "is-no"} rise">
+    <div class="wi-head"><span class="wi-badge">${icon(v.ok ? "check" : "x")}</span><div><small class="eyebrow">Test purchase${tests.length > 1 ? "s" : ""} · ${money(total, { whole: true })}</small><h2>${head}</h2></div></div>
+    <p class="wi-line">${lowLine}.</p>
+    ${why}
+    ${v.lastKey ? `<p class="wi-line">End of ${esc(monthName(v.lastKey))}: <b class="${v.endWith < 0 ? "neg" : ""}">${money(v.endWith, { whole: true })}</b> instead of ${money(v.endWithout, { whole: true })}.</p>` : ""}
+    ${fix}
+    <div class="wi-chips">${tests.map((x) => `<button class="chip" data-act="test" data-test="${x.id}">${esc(x.name)} · ${money(x.amount, { whole: true })}${(x.months || 1) > 1 ? ` × ${x.months}` : ""} · ${esc(shortDate(x.date))}</button>`).join("")}
+      <button class="chip" data-act="testNew">${icon("plus")} Another</button></div>
+    <div class="entry-actions"><button class="btn btn-quiet" data-act="testClear">Clear</button><button class="btn btn-primary grow" data-act="testBuy">Buy it</button></div>
+  </section>`;
+}
+
+const SPLITS = [2, 3, 6, 12, 24];
+
+/** Add or edit a test purchase. Resolves with { id, name, amount, date, months }, "delete", or null (closed). */
+function testSheet(cur, from) {
+  const st = { months: cur?.months || 1 };
+  const s = sheet(`
+    <label class="field">${icon("tag")}<input class="no-jelly" name="name" placeholder="What is it? e.g. New phone" value="${esc(cur?.name || "")}" maxlength="40" autocomplete="off"></label>
+    <div class="seg seg-sm wi-split" data-on="${st.months > 1 ? "income" : "expense"}"><i class="seg-blob"></i><button data-k="expense">All at once</button><button data-k="income">In instalments</button></div>
+    <div class="wi-months ${st.months > 1 ? "on" : ""}"><div class="chips-scroll">${SPLITS.map((n) => `<button type="button" class="chip ${n === st.months ? "on" : ""}" data-m="${n}">${n} months</button>`).join("")}</div></div>
+    <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="amount" inputmode="decimal" placeholder="${st.months > 1 ? "Each month" : "Price"}" value="${cur ? (cur.amount / 100).toFixed(2) : ""}" autocomplete="off"></label>
+    <label class="field">${icon("cal")}<span class="grow">${st.months > 1 ? "First payment" : "When"}</span><input class="no-jelly" type="date" name="date" value="${cur?.date || today()}"></label>
+    <p class="fine">Only a test: nothing is saved to your transactions unless you tap Buy it.</p>
+    <div class="entry-actions">${cur ? `<button class="btn btn-danger-quiet" data-del aria-label="Remove">${icon("trash")}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${cur ? "Update" : "See if I can afford it"}</button></div>`,
+    { from, title: cur ? "Test purchase" : "Test a purchase" });
+  const el = s.el, amt = el.querySelector("[name=amount]"), months = el.querySelector(".wi-months");
+  const label = el.querySelector("[name=date]")?.closest(".field")?.querySelector(".grow");
+  el.querySelector(".wi-split").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-k]");
+    if (!b) return;
+    e.currentTarget.dataset.on = b.dataset.k;
+    const split = b.dataset.k === "income";
+    if (split && st.months < 2) { st.months = 3; months.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", +x.dataset.m === 3)); }
+    if (!split) st.months = 1;
+    months.classList.toggle("on", split);
+    amt.placeholder = split ? "Each month" : "Price";
+    if (label) label.textContent = split ? "First payment" : "When";
+  });
+  months.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-m]");
+    if (!c) return;
+    st.months = +c.dataset.m;
+    months.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", x === c)); pop(c);
+  });
+  el.querySelector("[data-del]")?.addEventListener("click", () => s.close("delete"));
+  el.querySelector("[data-save]").addEventListener("click", () => {
+    const amount = Math.round(parseFloat(amt.value.replace(/[^\d.]/g, "")) * 100);
+    if (!(amount > 0)) { shake(amt.closest(".field")); amt.focus(); return; }
+    const name = el.querySelector("[name=name]").value.trim() || "Test purchase";
+    const date = el.querySelector("[name=date]").value || today();
+    s.close({ id: cur?.id ?? nextTestId++, name, amount, date, months: st.months });
+  });
+  if (!cur) setTimeout(() => el.querySelector("[name=name]")?.focus(), 450);
+  return s.done.then((r) => r || null);
 }

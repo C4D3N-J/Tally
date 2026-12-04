@@ -26,6 +26,7 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await c.send("LayerTree.enable");
   const measure = async (name, BUDGET = PAGE) => {
     await p.waitForTimeout(3200);   // let entrances finish: we're measuring the resting state
+    await c.send("LayerTree.disable"); await c.send("LayerTree.enable"); await p.waitForTimeout(300);   // a fresh snapshot, not one from before a re-render
     const d = layers.filter((l) => l.drawsContent && l.width * l.height > 0);
     const mb = Math.round(d.reduce((s, l) => s + Math.min(l.width, 384 * 1.5) * Math.min(l.height, 832 * 1.5) * 2.8 * 2.8 * 4, 0) / 1e6);
     const loops = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
@@ -47,6 +48,10 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await p.goto(URL + "#/home"); await p.waitForTimeout(1500);
   await p.tap(".fab"); fails += await measure("add window", WINDOW);
   await p.tap("[data-other]"); fails += await measure("add + new category", WINDOW);
+  // the cash report's test purchase: its window, then the report with the verdict and "What if" rows
+  await p.goto(URL + "#/insights/report"); await p.reload(); await p.waitForTimeout(2500);   // reload: closes the add window
+  await p.tap(".cr-wi"); fails += await measure("test purchase window", WINDOW);
+  await p.fill("[name=amount]", "5000"); await p.tap("[data-save]"); fails += await measure("report + test purchase");
   // the one-time "Before you start" (terms) sheet, as a first-time user sees it on Home
   await p.evaluate(() => { localStorage.removeItem("tally-terms"); sessionStorage.setItem("probe-terms", "1"); });
   await p.goto(URL + "#/home"); await p.reload(); await p.waitForTimeout(2500);

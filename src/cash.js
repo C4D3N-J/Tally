@@ -141,3 +141,55 @@ export function summarizeMonth(m) {
   }
   return { key: m.key, list, income, spent, net: income - spent, saved, byCat, daily, days };
 }
+
+// ---- test purchases ("what if I bought this?") ---------------------------------------------------------------------
+// A test purchase is never saved as a transaction. It's { id, name, amount (cents, > 0), date, months (1 = all at once,
+// more = that many monthly instalments of `amount`) }. The cash report adds its payments to the timeline, marked
+// `whatIf`, and asks: does the balance stay out of the red from today on?
+
+/** The payments a set of test purchases would make, as timeline items. `shift` moves them all that many days later. */
+export function testItems(tests, shift = 0) {
+  const out = [];
+  for (const t of tests) {
+    const first = shift ? addDays(t.date, shift) : t.date;
+    for (let k = 0; k < Math.max(1, t.months || 1); k++) {
+      const date = k ? addPeriod(first, "month", k) : first;
+      out.push({ id: `w${t.id}-${k}`, testId: t.id, date, amount: -Math.abs(t.amount), payee: t.name, categoryId: null,
+        projected: true, whatIf: true, part: (t.months || 1) > 1 ? `${k + 1} of ${t.months}` : "" });
+    }
+  }
+  return out;
+}
+
+const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+
+/** The last month a test purchase pays in. */
+export const testsEnd = (tests) => tests.map((t) => addPeriod(t.date, "month", Math.max(1, t.months || 1) - 1).slice(0, 7)).sort().at(-1);
+
+/**
+ * Can you afford them? Builds the timeline with and without the test purchases and compares the lowest balance from
+ * `from` (today) on. It's affordable if the balance never goes below zero, or, when it's already expected to dip below
+ * zero without them, never lower than that. If it isn't, looks for the first day they could be moved to (all of them
+ * together, up to 6 months on) that would be affordable, staying inside the months the projection covers.
+ * base: { opening, items, toMonth } from cashInputs.
+ */
+export function affordTests(base, tests, from) {
+  const run = (shift) => cashTimeline({ opening: base.opening, items: [...base.items, ...testItems(tests, shift)], toMonth: base.toMonth });
+  const without = cashTimeline(base);
+  const baseLow = lowestFrom(without, from).low;
+  const floor = Math.min(0, baseLow.bal);
+  const months = run(0);
+  const { low } = lowestFrom(months, from);
+  const ok = low.bal >= floor;
+  const endOf = (ms, key) => ms.find((m) => m.key === key)?.end;
+  const lastKey = months.at(-1)?.key;
+  let earliest = null;
+  if (!ok) {
+    for (let shift = 1; shift <= 183; shift++) {
+      const moved = tests.map((t) => ({ ...t, date: addDays(t.date, shift) }));
+      if (testsEnd(moved) > base.toMonth) break;   // past what the projection covers: can't tell
+      if (lowestFrom(run(shift), from).low.bal >= floor) { earliest = addDays(tests.map((t) => t.date).sort()[0], shift); break; }
+    }
+  }
+  return { months, ok, low, baseLow, floor, earliest, endWith: endOf(months, lastKey), endWithout: endOf(without, lastKey), lastKey };
+}

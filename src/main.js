@@ -187,7 +187,11 @@ async function boot() {
   });
   window.addEventListener("hashchange", onHash);
   window.addEventListener("resize", () => moveBlob(current.split("/")[0]));
-  if (!termsAccepted()) await requireTerms();   // use at your own risk: once, before anything else
+  if (!termsAccepted()) {
+    // the page is dimmed behind it: finish its entrances now, or the sheet pauses them half-way and each keeps a GPU layer
+    for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
+    await requireTerms();   // use at your own risk: once, before anything else
+  }
   if (posted) toast(`Added ${posted} repeating item${posted === 1 ? "" : "s"} that came due`);
   // a Drive backup that's stopped working (e.g. needs signing in again) shouldn't go unnoticed
   driveStatus().then((d) => {

@@ -973,3 +973,35 @@ input::-webkit-search-cancel-button, input::-webkit-calendar-picker-indicator { 
 .terms-gate b { color: var(--ink); }
 .terms-gate a { color: var(--accent-2); }
 a.set-row { color: inherit; text-decoration: none; }
+
+/* test purchases ("what if I bought this?") on the cash report */
+.wi-open { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(100% - 8px); margin: 0 4px 14px; padding: 14px; height: auto;
+  border-style: dashed; color: var(--accent-2); font-weight: 700; }
+.wi-open small { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+.wi-open svg { display: none; }
+.wi-card { margin: 0 0 14px; }
+.wi-card.is-ok { border-color: color-mix(in srgb, var(--good) 45%, var(--au-rim)); }
+.wi-card.is-no { border-color: color-mix(in srgb, var(--bad) 45%, var(--au-rim)); }
+.wi-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.wi-head h2 { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
+.wi-badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; flex: none; color: #fff; }
+.wi-badge svg { width: 22px; height: 22px; }
+.is-ok .wi-badge { background: linear-gradient(135deg, var(--good), color-mix(in srgb, var(--good) 60%, var(--accent))); }
+.is-no .wi-badge { background: linear-gradient(135deg, var(--bad), #f97316); }
+.wi-line { margin: 4px 0; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
+.wi-line b { color: var(--ink); }
+.wi-move { width: 100%; margin: 10px 0 4px; height: auto; padding: 12px 14px; white-space: normal; }
+.wi-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.wi-chips .chip svg { width: 14px; height: 14px; }
+.wi-months { display: none; }
+.wi-months.on { display: block; }
+.wi-months .chips-scroll { flex-wrap: wrap; overflow: visible; }
+.cr-item.is-whatif { background: color-mix(in srgb, var(--au-c2) 12%, transparent); border: 1px dashed color-mix(in srgb, var(--au-c2) 55%, transparent); }
+.wi-ic { --c: var(--au-c2); color: var(--au-c2); }
+.wi-ic svg { width: 16px; height: 16px; }
+.wi-tag { color: var(--au-c2); }
+.cr-wi { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 8px; padding: 7px 10px; border-radius: 12px;
+  font-size: 13px; font-weight: 700; color: var(--accent-2); border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); }
+.cr-wi svg { width: 15px; height: 15px; }
+.cr-wi.is-ok { color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 45%, transparent); }
+.cr-wi.is-no { color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent); }
