@@ -3,12 +3,14 @@
 //   <input type="date">   -> a button that opens the themed calendar sheet (datePicker)
 //   <select>              -> a button that opens a themed list sheet (pickSheet)
 //   <input type="search"> -> the browser's clear "x" hidden, a themed one added
+//   <input inputmode="decimal"> (money) -> opens the calculator pad instead of the keyboard (amountpad.js)
 // upgrade(root) swaps them in place, keeping name / class / data-* and a working `.value`, and fires "change" (or
 // "input" for the clear button) like the original, so screens keep their usual code. Sheets and pages call it as they
 // open; a MutationObserver catches anything added later.
 import { sheet, icon, setSheetUpgrader } from "./ui.js";
 import { esc, iso, parseIso, today } from "./fmt.js";
 import { buzz, pop, live } from "./fx.js";
+import { upgradeMoney } from "./amountpad.js";
 
 // ---- the calendar ------------------------------------------------------------------------------------------------
 const DOW = ["M", "T", "W", "T", "F", "S", "S"];
@@ -168,12 +170,14 @@ export function upgrade(root) {
   root.querySelectorAll("select").forEach(upgradeSelect);
   root.querySelectorAll('input[type="date"]').forEach(upgradeDate);
   root.querySelectorAll('input[type="search"]').forEach(upgradeSearch);
+  root.querySelectorAll('input[inputmode="decimal"]').forEach(upgradeMoney);   // money: the calculator pad, not the keyboard
 }
 
+const UPGRADE = 'select, input[type="date"], input[type="search"], input[inputmode="decimal"]';
 setSheetUpgrader(upgrade);
 new MutationObserver((muts) => {
   for (const mu of muts) for (const n of mu.addedNodes) if (n.nodeType === 1) {
-    if (n.matches?.('select, input[type="date"], input[type="search"]')) upgrade(n.parentNode);
-    else if (n.querySelector?.('select, input[type="date"], input[type="search"]')) upgrade(n);
+    if (n.matches?.(UPGRADE)) upgrade(n.parentNode);
+    else if (n.querySelector?.(UPGRADE)) upgrade(n);
   }
 }).observe(document.documentElement, { childList: true, subtree: true });

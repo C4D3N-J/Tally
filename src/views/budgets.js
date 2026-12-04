@@ -2,6 +2,7 @@ import { db, monthSummary, monthPlan } from "../db.js";
 import { esc, money, monthName, monthBounds, thisMonth, currencySymbol, today, shortDate } from "../fmt.js";
 import { editCategory } from "./category.js";
 import { pickSheet } from "../pickers.js";
+import { padHtml, wirePad } from "../amountpad.js";
 import { icon, actions, sheet, toast } from "../ui.js";
 import { sparksAt, buzz } from "../fx.js";
 import { drawIn } from "../charts.js";
@@ -166,25 +167,21 @@ function card(c, spent, pace, i) {
 }
 
 function editBudget(ctx, c, from) {
-  let digits = String(Math.round((c.budget || 0) / 100));
-  if (digits === "0") digits = "";
   const s = sheet(`
     <div class="budget-edit-head"><span class="row-ic lg" style="--c:${c.color}">${esc(c.emoji)}</span><div><small class="eyebrow">Monthly budget</small><h3>${esc(c.name)}</h3></div></div>
     <p class="fine" style="margin:0 0 6px">What you expect to spend on this over the month, on any day. For a payment on a set date, add a recurring payment instead.</p>
-    <div class="amount"><span class="amount-cur">${esc(currencySymbol())}</span><span class="amount-num"></span></div>
-    <div class="chips-scroll quick">${[50, 100, 200, 300, 500, 800, 1000].map((v) => `<button class="chip" data-q="${v}">${esc(currencySymbol())}${v}</button>`).join("")}</div>
-    <div class="keypad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map((k) => `<button class="key no-buzz" data-key="${k}">${k === "del" ? icon("backspace") : k}</button>`).join("")}</div>
+    ${padHtml()}
+    <div class="chips-scroll quick">${[50, 100, 200, 300, 500, 800, 1000].map((v) => `<button type="button" class="chip" data-q="${v}">${esc(currencySymbol())}${v}</button>`).join("")}</div>
     <div class="entry-actions">${c.budget ? `<button class="btn btn-quiet" data-clear>No budget</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>Save</button></div>`,
     { from, title: "" });
-  const num = s.el.querySelector(".amount-num");
-  const paint = () => { num.textContent = (+digits || 0).toLocaleString(); s.el.querySelector(".amount").classList.toggle("is-zero", !+digits); };
-  paint();
+  const pad = wirePad(s.el, c.budget || 0, { minCents: 0 });
   s.el.addEventListener("click", async (e) => {
-    const k = e.target.closest("[data-key]")?.dataset.key, q = e.target.closest("[data-q]")?.dataset.q;
-    if (k) { buzz.tap(); digits = k === "del" ? digits.slice(0, -1) : (digits + k).replace(/^0+/, "").slice(0, 7); paint(); }
-    if (q) { digits = q; paint(); }
+    const q = e.target.closest("[data-q]")?.dataset.q;
+    if (q) { buzz.tap(); pad.set(+q * 100); }
     if (e.target.closest("[data-save]") || e.target.closest("[data-clear]")) {
-      const budget = e.target.closest("[data-clear]") ? 0 : (+digits || 0) * 100;
+      const clear = !!e.target.closest("[data-clear]");
+      if (!clear && pad.cents() !== null && !pad.valid()) { pad.shake(); return; }
+      const budget = clear ? 0 : Math.max(0, pad.cents() || 0);
       const first = !c.budget && budget > 0;
       await db.categories.update(c.id, { budget, budgetAuto: 0 });
       buzz.ok();

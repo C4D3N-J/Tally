@@ -7,7 +7,8 @@ import { db, cashTimelineData, cashInputs, saveTxn } from "../db.js";
 import { esc, money, monthName, today, parseIso, shiftMonth, shortDate, currencySymbol } from "../fmt.js";
 import { icon, actions, sheet, confirmSheet, toast } from "../ui.js";
 import { affordTests, testsEnd } from "../cash.js";
-import { buzz, shake, pop } from "../fx.js";
+import { buzz, pop } from "../fx.js";
+import { padHtml, wirePad } from "../amountpad.js";
 import { openEntry } from "./entry.js";
 import { txnLook } from "./rows.js";
 
@@ -208,12 +209,14 @@ function testSheet(cur, from) {
     <label class="field">${icon("tag")}<input class="no-jelly" name="name" placeholder="What is it? e.g. New phone" value="${esc(cur?.name || "")}" maxlength="40" autocomplete="off"></label>
     <div class="seg seg-sm wi-split" data-on="${st.months > 1 ? "income" : "expense"}"><i class="seg-blob"></i><button data-k="expense">All at once</button><button data-k="income">In instalments</button></div>
     <div class="wi-months ${st.months > 1 ? "on" : ""}"><div class="chips-scroll">${SPLITS.map((n) => `<button type="button" class="chip ${n === st.months ? "on" : ""}" data-m="${n}">${n} months</button>`).join("")}</div></div>
-    <label class="field">${esc(currencySymbol())}<input class="no-jelly" name="amount" inputmode="decimal" placeholder="${st.months > 1 ? "Each month" : "Price"}" value="${cur ? (cur.amount / 100).toFixed(2) : ""}" autocomplete="off"></label>
+    <small class="eyebrow pad-label" data-pad-label>${st.months > 1 ? "Each month" : "Price"}</small>
+    ${padHtml()}
     <label class="field">${icon("cal")}<span class="grow">${st.months > 1 ? "First payment" : "When"}</span><input class="no-jelly" type="date" name="date" value="${cur?.date || today()}"></label>
     <p class="fine">Only a test: nothing is saved to your transactions unless you tap Buy it.</p>
     <div class="entry-actions">${cur ? `<button class="btn btn-danger-quiet" data-del aria-label="Remove">${icon("trash")}</button>` : ""}<button class="btn btn-primary btn-big grow" data-save>${cur ? "Update" : "See if I can afford it"}</button></div>`,
-    { from, title: cur ? "Test purchase" : "Test a purchase" });
-  const el = s.el, amt = el.querySelector("[name=amount]"), months = el.querySelector(".wi-months");
+    { from, title: cur ? "Test purchase" : "Test a purchase", tall: true });
+  const el = s.el, months = el.querySelector(".wi-months"), padLabel = el.querySelector("[data-pad-label]");
+  const pad = wirePad(el, cur?.amount || 0, { minCents: 1 });
   const label = el.querySelector("[name=date]")?.closest(".field")?.querySelector(".grow");
   el.querySelector(".wi-split").addEventListener("click", (e) => {
     const b = e.target.closest("[data-k]");
@@ -223,7 +226,7 @@ function testSheet(cur, from) {
     if (split && st.months < 2) { st.months = 3; months.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", +x.dataset.m === 3)); }
     if (!split) st.months = 1;
     months.classList.toggle("on", split);
-    amt.placeholder = split ? "Each month" : "Price";
+    padLabel.textContent = split ? "Each month" : "Price";
     if (label) label.textContent = split ? "First payment" : "When";
   });
   months.addEventListener("click", (e) => {
@@ -234,12 +237,11 @@ function testSheet(cur, from) {
   });
   el.querySelector("[data-del]")?.addEventListener("click", () => s.close("delete"));
   el.querySelector("[data-save]").addEventListener("click", () => {
-    const amount = Math.round(parseFloat(amt.value.replace(/[^\d.]/g, "")) * 100);
-    if (!(amount > 0)) { shake(amt.closest(".field")); amt.focus(); return; }
+    if (!pad.valid()) { pad.shake(); return; }
+    const amount = pad.cents();
     const name = el.querySelector("[name=name]").value.trim() || "Test purchase";
     const date = el.querySelector("[name=date]").value || today();
     s.close({ id: cur?.id ?? nextTestId++, name, amount, date, months: st.months });
   });
-  if (!cur) setTimeout(() => el.querySelector("[name=name]")?.focus(), 450);
   return s.done.then((r) => r || null);
 }

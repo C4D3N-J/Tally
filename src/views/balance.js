@@ -4,7 +4,8 @@
 import { db } from "../db.js";
 import { esc, money, today, currencySymbol } from "../fmt.js";
 import { icon, sheet, toast } from "../ui.js";
-import { buzz, shake, sparksAt, pop } from "../fx.js";
+import { buzz, sparksAt } from "../fx.js";
+import { padHtml, wirePad } from "../amountpad.js";
 
 async function soFar(accountId) {
   const t = today();
@@ -24,10 +25,10 @@ export async function editStartingBalance(ctx, from) {
     <p class="fine" style="margin-top:0">Check your banking app and enter what's in the account <b>right now</b>. Tally works out the rest, including anything you've already added, so your balance carries on from here.</p>
     ${accounts.length > 1 ? `<div class="chips-scroll sb-accts">${accounts.map((a) => `<button type="button" class="chip ${a.id === st.id ? "on" : ""}" data-sb-acct="${a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>` : ""}
     <div class="seg seg-sm sb-sign" data-on="${st.owing ? "income" : "expense"}"><i class="seg-blob"></i><button data-k="expense">In the account</button><button data-k="income">Owing / overdrawn</button></div>
-    <label class="field sb-field">${esc(currencySymbol())}<input class="no-jelly" name="now" inputmode="decimal" placeholder="Balance right now" value="${cur ? (Math.abs(cur) / 100).toFixed(2) : ""}" autocomplete="off"></label>
+    ${padHtml()}
     <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-save>Set balance</button></div>`,
     { from, title: "Balance right now" });
-  const el = s.el, input = el.querySelector("[name=now]");
+  const el = s.el, pad = wirePad(el, Math.abs(cur), { minCents: 0 });
   el.querySelector(".sb-sign").addEventListener("click", (e) => {
     const b = e.target.closest("[data-k]");
     if (!b) return;
@@ -40,20 +41,17 @@ export async function editStartingBalance(ctx, from) {
     st.id = +b.dataset.sbAcct;
     el.querySelectorAll("[data-sb-acct]").forEach((x) => x.classList.toggle("on", x === b));
     const v = await nowOf(st.id);
-    input.value = v ? (Math.abs(v) / 100).toFixed(2) : "";
+    pad.set(Math.abs(v));
     st.owing = v < 0; el.querySelector(".sb-sign").dataset.on = st.owing ? "income" : "expense";
-    pop(input.closest(".field"));
   });
   el.querySelector("[data-save]").addEventListener("click", async (e) => {
-    const raw = input.value.replace(/[^\d.]/g, "");
-    if (raw === "" || isNaN(parseFloat(raw))) { shake(input.closest(".field")); input.focus(); return; }
-    const now = Math.round(parseFloat(raw) * 100) * (st.owing ? -1 : 1);
+    if (!pad.valid()) { pad.shake(); return; }
+    const now = pad.cents() * (st.owing ? -1 : 1);
     await db.accounts.update(st.id, { opening: now - (await soFar(st.id)) });
     buzz.ok(); sparksAt(e.currentTarget, "var(--au-c3)", 16);
     await s.close(true);
     await ctx.refresh({ refs: true, flash: true });
     toast(`Balance set to ${money(now)}`);
   });
-  setTimeout(() => { if (!input.value) input.focus(); }, 450);
   return s.done;
 }
