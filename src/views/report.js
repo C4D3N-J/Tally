@@ -83,18 +83,38 @@ export async function render(view, ctx) {
   addEventListener("scroll", onScroll, { passive: true });
   paintBar();
 
+  const to = focusDate || t;
+  // today's day, or the last day before it; failing that, this month's header
+  const targetEl = () => [...view.querySelectorAll(".cr-day")].filter((d) => d.dataset.d <= to).at(-1) || view.querySelector(`.cr-month[data-m="${to.slice(0, 7)}"]`);
+  // how far the target is from where it should sit (just under the sticky bar)
+  const off = (el) => el.getBoundingClientRect().top - (bar?.offsetHeight || 0) - 6;
   const jump = (smooth) => {
-    // today's day, or the last day before it; failing that, this month's header
-    const days = [...view.querySelectorAll(".cr-day")];
-    const to = focusDate || t;
-    const target = days.filter((d) => d.dataset.d <= to).at(-1) || view.querySelector(`.cr-month[data-m="${to.slice(0, 7)}"]`);
-    if (!target) return;
-    const y = target.getBoundingClientRect().top + scrollY - (bar?.offsetHeight || 0) - 6;
-    scrollTo({ top: Math.max(0, y), behavior: smooth ? "smooth" : "auto" });
+    const target = targetEl();
+    if (target) scrollTo({ top: Math.max(0, off(target) + scrollY), behavior: smooth ? "smooth" : "instant" });
   };
-  // after the page swap has put it on screen (it scrolls to the top as it lands)
-  // days off screen are drawn at an estimated height until they come near, so re-aim once they've settled
-  requestAnimationFrame(() => requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); requestAnimationFrame(() => { jump(false); paintBar(); focusDate = null; }); }); }));
+  // Open at today. Days off screen are drawn at an estimated height until they come near, and on the phone the page
+  // can still be landing for a while, so keep re-aiming each frame until the target has sat still for 8 frames (or
+  // 2.5s pass), and stop the moment you touch or scroll the page yourself.
+  let settle = 0, stopAt = performance.now() + 2500, userMoved = false;
+  const stop = () => { userMoved = true; };
+  const opts = { passive: true, once: true };
+  addEventListener("touchstart", stop, opts); addEventListener("wheel", stop, opts); addEventListener("pointerdown", stop, opts);
+  const aim = () => {
+    const target = targetEl();
+    if (userMoved || !target || !view.isConnected || performance.now() > stopAt) return done();
+    const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;   // can't scroll further down
+    if (Math.abs(off(target)) > 2 && !(atBottom && off(target) > 0)) { jump(false); settle = 0; } else settle++;
+    if (settle >= 8) return done();
+    requestAnimationFrame(aim);
+  };
+  const done = () => {
+    removeEventListener("touchstart", stop); removeEventListener("wheel", stop); removeEventListener("pointerdown", stop);
+    paintBar(); focusDate = null;
+  };
+  // the page swap calls this as soon as the page is in place, before it's first drawn, so it never shows the top first
+  view.landed = () => { view.landed = null; jump(false); requestAnimationFrame(aim); };
+  // a refresh that doesn't go through the swap (or keeps the scroll) still gets aimed
+  requestAnimationFrame(() => view.landed?.());
 
   const again = async (date) => { focusDate = date || null; await ctx.refresh(); };
 

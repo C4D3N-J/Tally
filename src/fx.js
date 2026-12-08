@@ -311,5 +311,6 @@ export async function swapViews(oldEl, newEl, render, dir = "none") {
   await render();                     // build the new page off-screen first, so it lands complete
   oldEl.replaceWith(newEl);
   if (dir !== "same") scrollTo(0, 0);
+  newEl.landed?.();                   // a page that opens part-way down (the cash report, at today) aims before it's drawn
   if (newEl.classList.contains("still")) requestAnimationFrame(() => setTimeout(() => newEl.classList.remove("still"), 50));
 }
