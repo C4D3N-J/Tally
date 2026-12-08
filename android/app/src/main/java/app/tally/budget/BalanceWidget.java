@@ -72,6 +72,10 @@ public class BalanceWidget extends AppWidgetProvider {
         Intent home = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://home"), c, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_head, PendingIntent.getActivity(c, 1, home, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // the +: Tally's add window (app.tally.budget://add)
+        Intent add = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://add"), c, MainActivity.class)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        v.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(c, 2, add, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Bundle o = m.getAppWidgetOptions(id);
         try { fill(c, v, rowsFor(o), o); } catch (Exception e) { /* keeps "Open Tally" */ }
         m.updateAppWidget(id, v);
@@ -191,6 +195,24 @@ public class BalanceWidget extends AppWidgetProvider {
             float in = p.getStrokeWidth() / 2;
             cv.drawRoundRect(new RectF(in, in, w - in, h - in), rad, rad, p);
             v.setImageViewBitmap(R.id.widget_bg, b);
+            v.setImageViewBitmap(R.id.widget_add, addButton(s));
+        }
+        /** The +, in the theme's two colours like the app's own + button. 36dp, drawn at up to 2x. */
+        private Bitmap addButton(float s) {
+            int n = Math.round(36 * s);
+            Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new LinearGradient(0, 0, n, n, c1 | 0xFF000000, c2 | 0xFF000000, Shader.TileMode.CLAMP));
+            cv.drawCircle(n / 2f, n / 2f, n / 2f, p);
+            p.setShader(null);
+            p.setColor(Color.WHITE);
+            p.setStrokeWidth(2.6f * s);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            float a = 11.5f * s, z = n - a, m = n / 2f;
+            cv.drawLine(m, a, m, z, p);
+            cv.drawLine(a, m, z, m, p);
+            return b;
         }
         private static int withAlpha(int c, int a) { return (c & 0x00FFFFFF) | (a << 24); }
     }

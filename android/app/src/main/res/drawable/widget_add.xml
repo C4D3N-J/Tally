@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's "+" (add a transaction), until the app sends its theme; BalanceWidget then paints it in the
+     theme's two colours, like the app's + button. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp" android:height="36dp" android:viewportWidth="36" android:viewportHeight="36">
+    <path android:fillColor="@color/widget_accent" android:pathData="M18,0a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round"
+        android:pathData="M18,11.5V24.5M11.5,18H24.5" />
+</vector>

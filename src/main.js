@@ -160,7 +160,7 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   if (keepScroll) scrollTo(0, y);
 }
 
-// A tap on the home-screen widget. The balance (app.tally.budget://home): Home, this month.
+// A tap on the home-screen widget. The balance (app.tally.budget://home): Home, this month. The + (…://add): the add window.
 // A payment (app.tally.budget://item/<id>): Activity at its month, with it open, as if you'd tapped it there.
 // id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
 async function openLink(url) {
@@ -168,6 +168,11 @@ async function openLink(url) {
     while (closeTop()) { /* close any open windows first */ }
     ctx.month = thisMonth();
     if (current === "home") await show("home", "same"); else location.hash = "#/home";
+    return;
+  }
+  if (/^app\.tally\.budget:\/\/add\/?$/.test(url || "")) {
+    while (closeTop()) { /* close any open windows first */ }
+    openEntry(ctx, { from: app.querySelector(".fab") });
     return;
   }
   const m = /\/\/item\/(.+)$/.exec(url || "");

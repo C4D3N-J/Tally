@@ -28,6 +28,7 @@
         android:id="@+id/widget_head"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:paddingEnd="44dp"
         android:orientation="vertical">
 
     <LinearLayout
@@ -292,4 +293,16 @@
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
+
+    <!-- add a transaction: opens Tally's add window (BalanceWidget.draw) -->
+    <ImageView
+        android:id="@+id/widget_add"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="12dp"
+        android:padding="2dp"
+        android:src="@drawable/widget_add"
+        android:contentDescription="Add a transaction" />
 </FrameLayout>
