@@ -41,6 +41,15 @@ export function moneyShort(cents) {
   return sym + Math.round(v);
 }
 
+/** How whole amounts are written (for the home-screen widget, which formats them itself): the symbol, the thousands
+ *  separator, whether the symbol goes after the number, and what's between them. */
+export function moneyLayout() {
+  const parts = nfWhole.formatToParts(1234567);
+  const i = parts.findIndex((p) => p.type === "currency"), n = parts.findIndex((p) => p.type === "integer");
+  const between = parts.slice(Math.min(i, n) + 1, Math.max(i, n)).filter((p) => p.type === "literal").map((p) => p.value).join("");
+  return { sym: parts[i]?.value || "$", group: parts.find((p) => p.type === "group")?.value ?? ",", symAfter: i > n, gap: between };
+}
+
 export function currencySymbol() {
   return nf.formatToParts(0).find((p) => p.type === "currency")?.value || "$";
 }

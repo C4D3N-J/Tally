@@ -4,4 +4,5 @@
     <string name="title_activity_main">Tally</string>
     <string name="package_name">app.tally.budget</string>
     <string name="custom_url_scheme">app.tally.budget</string>
+    <string name="widget_description">Your balance and what\'s coming in and going out</string>
 </resources>

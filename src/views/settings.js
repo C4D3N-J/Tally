@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { db, SAVE_LOOK, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
+import { db, SAVE_LOOK, getSetting, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
 import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol } from "../fmt.js";
 import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
 import { buzz, sparksAt, confetti, pop, wobble } from "../fx.js";
@@ -83,7 +83,7 @@ export async function render(view, ctx, sub) {
   <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}<br>
     Free for personal use · provided as is, use at your own risk</p>`;
   if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
-  if (lockSupported) lockCard(view.querySelector("[data-lock]"));
+  if (lockSupported) lockCard(view.querySelector("[data-lock]"), await getSetting("widgetAmounts", true));
 
   actions(view, {
     back: () => history.back(),
@@ -310,21 +310,33 @@ function when(ms) {
 // Fingerprint lock: a switch (it asks for your fingerprint before it turns on), and how soon it locks again once
 // Tally is in the background. Off, with the reason, when the phone has no fingerprint or screen lock set up.
 const LOCK_AFTER = [[0, "Now"], [60, "1 min"], [300, "5 min"]];
-async function lockCard(el) {
+async function lockCard(el, widgetAmounts) {
   const st = await lockStatus().catch(() => ({ available: false, reason: "Not available" }));
   const paint = () => {
     const p = lockPref();
     if (!st.available && !p.on) {
-      el.innerHTML = `<div class="set-row off"><span>${icon("finger")}<span class="stack"><b>Fingerprint lock</b><small>${esc(st.reason || "Not available on this phone")}</small></span></span></div>`;
+      el.innerHTML = `<div class="set-row off"><span>${icon("finger")}<span class="stack"><b>Fingerprint lock</b><small>${esc(st.reason || "Not available on this phone")}</small></span></span></div>${widgetRow()}`;
       return;
     }
     el.innerHTML = `<label class="set-row"><span>${icon("finger")}<span class="stack"><b>Fingerprint lock</b><small>${st.fingerprint ? "Your fingerprint opens Tally" : "Your screen lock opens Tally"}, or your phone's PIN</small></span></span>
         <span class="switch"><input type="checkbox" data-lock-toggle ${p.on ? "checked" : ""}><i></i></span></label>
       ${p.on ? `<div class="set-row"><span>${icon("repeat")}<b>Relock</b></span>
-        <div class="seg seg-sm seg-lock" data-on="${p.after}"><i class="seg-blob"></i>${LOCK_AFTER.map(([v, l]) => `<button type="button" data-after="${v}">${l}</button>`).join("")}</div></div>` : ""}`;
+        <div class="seg seg-sm seg-lock" data-on="${p.after}"><i class="seg-blob"></i>${LOCK_AFTER.map(([v, l]) => `<button type="button" data-after="${v}">${l}</button>`).join("")}</div></div>` : ""}
+      ${widgetRow()}`;
   };
+  // the home-screen widget: it can show "Locked" instead of your balance
+  function widgetRow() {
+    return `<label class="set-row"><span>${icon("home")}<span class="stack"><b>Amounts on the widget</b><small>${widgetAmounts ? "Your home-screen widget shows your balance" : "The widget says \"Locked\" instead"}</small></span></span>
+      <span class="switch"><input type="checkbox" data-widget-amounts ${widgetAmounts ? "checked" : ""}><i></i></span></label>`;
+  }
   paint();
   el.addEventListener("change", async (e) => {
+    if (e.target.matches("[data-widget-amounts]")) {
+      widgetAmounts = e.target.checked;
+      await setSetting("widgetAmounts", widgetAmounts);   // the widget picks it up (widget.js watches settings)
+      buzz.tap(); paint();
+      return;
+    }
     const box = e.target.closest("[data-lock-toggle]");
     if (!box) return;
     if (box.checked) {

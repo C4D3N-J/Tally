@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DriveBackupPlugin.class);   // Google Drive backups (our own plugin, in this package)
         registerPlugin(BiometricPlugin.class);     // fingerprint unlock
+        registerPlugin(WidgetPlugin.class);        // the home-screen widget
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

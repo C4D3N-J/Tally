@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget, light mode (values-night has the dark ones) -->
+<resources>
+    <color name="widget_bg">#E6F4F6FA</color>
+    <color name="widget_ink">#FF0F172A</color>
+    <color name="widget_ink_2">#FF475569</color>
+    <color name="widget_ink_3">#FF64748B</color>
+    <color name="widget_accent">#FF2563EB</color>
+    <color name="widget_pos">#FF059669</color>
+    <color name="widget_neg">#FFDC2626</color>
+    <color name="widget_save">#FF0D9488</color>
+</resources>

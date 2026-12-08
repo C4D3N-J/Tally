@@ -13,6 +13,7 @@ import { upgrade } from "./pickers.js";
 import { watchForBackup, driveStatus, driveCatchUp } from "./drive.js";
 import { termsAccepted, requireTerms } from "./terms.js";
 import { initLock, lockAtStart, unlocked } from "./lock.js";
+import { watchForWidget } from "./widget.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -178,6 +179,7 @@ async function boot() {
     ctx.refs = await loadRefs();
     posted = await postDueRecurring();
     watchForBackup();
+    watchForWidget();
     shell();
     current = location.hash.slice(2) || "home";
   })();
