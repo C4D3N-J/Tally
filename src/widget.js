@@ -28,7 +28,25 @@ export async function widgetData() {
     .filter((x) => x.amount || x.saved)
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((x) => ({ n: name(x), d: x.date, a: x.saved ? 0 : x.amount, ...(x.saved ? { s: true, v: x.saved } : {}) }));
-  return { asOf: t, balance: bal.total, items, hidden: !show, ...moneyLayout() };
+  return { asOf: t, balance: bal.total, items, hidden: !show, theme: themeColors(), ...moneyLayout() };
+}
+
+/** The app theme's colours as "#rrggbb", so the widget can be painted to match (BalanceWidget draws its own card). */
+function themeColors() {
+  if (typeof document === "undefined") return null;
+  const cs = getComputedStyle(document.documentElement);
+  const cx = document.createElement("canvas").getContext("2d");
+  const hex = (v, fb) => {
+    // the canvas turns any CSS colour into #rrggbb (or rgba() when it's see-through: then keep the fallback)
+    cx.fillStyle = fb; cx.fillStyle = cs.getPropertyValue(v).trim() || fb;
+    return /^#[0-9a-f]{6}$/i.test(cx.fillStyle) ? cx.fillStyle : fb;
+  };
+  return {
+    bg: hex("--bg", "#04070f"), ink: hex("--ink", "#e6efff"), ink3: hex("--ink-3", "#6a82a8"),
+    accent: hex("--accent-2", "#60a5fa"), c1: hex("--accent", "#3b82f6"), c2: hex("--au-c2", "#8b5cf6"),
+    pos: hex("--good", "#34d399"), neg: hex("--bad", "#fb7185"), save: hex("--save", "#2dd4bf"),
+    light: document.documentElement.dataset.theme === "light",
+  };
 }
 
 let timer = null;

@@ -7,6 +7,13 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -28,6 +35,9 @@ import java.util.Locale;
  * payments. The app sends it the numbers (WidgetPlugin.update, from src/widget.js): the balance as of a day, and the
  * payments after that day. Each time it's drawn it counts any that have come due since into the balance itself, so it
  * stays right on the days you don't open Tally. Android redraws it every 30 minutes.
+ * It wears the app's theme: the app sends the theme's colours, and the card is painted here as a bitmap (the theme's
+ * background, see-through, with a faint wash of its two accent colours, like the app's sky). Until the app has sent
+ * them, it follows the phone's light / dark mode.
  */
 public class BalanceWidget extends AppWidgetProvider {
     static final String PREFS = "tally_widget";
@@ -57,7 +67,8 @@ public class BalanceWidget extends AppWidgetProvider {
         // tap: open Tally
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        try { fill(c, v, rowsFor(m.getAppWidgetOptions(id))); } catch (Exception e) { /* keeps "Open Tally" */ }
+        Bundle o = m.getAppWidgetOptions(id);
+        try { fill(c, v, rowsFor(o), o); } catch (Exception e) { /* keeps "Open Tally" */ }
         m.updateAppWidget(id, v);
     }
 
@@ -68,7 +79,7 @@ public class BalanceWidget extends AppWidgetProvider {
         return Math.max(1, Math.min(ROWS.length, (h - 104) / 24));
     }
 
-    private static void fill(Context c, RemoteViews v, int rows) throws Exception {
+    private static void fill(Context c, RemoteViews v, int rows, Bundle o) throws Exception {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String raw = p.getString("data", null);
         if (raw == null) return;
@@ -90,16 +101,18 @@ public class BalanceWidget extends AppWidgetProvider {
             if (date.compareTo(in30) <= 0) { if (amt > 0) in += amt; else out -= amt; }
         }
         Fmt f = new Fmt(d);
+        Theme t = new Theme(c, d.optJSONObject("theme"));
+        t.paint(c, v, o);
 
         if (d.optBoolean("hidden", false)) {
             v.setTextViewText(R.id.balance, "Locked");
-            v.setTextColor(R.id.balance, ContextCompat.getColor(c, R.color.widget_ink));
+            v.setTextColor(R.id.balance, t.ink);
             v.setTextViewText(R.id.summary, "Open Tally to see your balance");
             for (int r : ROWS) v.setViewVisibility(r, View.GONE);
             return;
         }
         v.setTextViewText(R.id.balance, f.money(balance, false));
-        v.setTextColor(R.id.balance, ContextCompat.getColor(c, balance < 0 ? R.color.widget_neg : R.color.widget_ink));
+        v.setTextColor(R.id.balance, balance < 0 ? t.neg : t.ink);
         v.setTextViewText(R.id.summary, in == 0 && out == 0 ? "Nothing coming up in the next 30 days"
             : "Next 30 days: " + f.money(in, true) + " in · " + f.money(-out, true) + " out");
         for (int i = 0; i < ROWS.length; i++) {
@@ -111,8 +124,63 @@ public class BalanceWidget extends AppWidgetProvider {
             v.setTextViewText(NAMES[i], it.optString("n", ""));
             v.setTextViewText(WHENS[i], when(it.optString("d"), today));
             v.setTextViewText(AMTS[i], save ? "🐷 " + f.money(it.optLong("v", 0), false) : f.money(amt, true));
-            v.setTextColor(AMTS[i], ContextCompat.getColor(c, save ? R.color.widget_save : amt > 0 ? R.color.widget_pos : R.color.widget_ink));
+            v.setTextColor(NAMES[i], t.ink);
+            v.setTextColor(WHENS[i], t.ink3);
+            v.setTextColor(AMTS[i], save ? t.save : amt > 0 ? t.pos : t.ink);
         }
+    }
+
+    /** The app theme's colours (or the phone's light / dark ones until the app sends them), and the card in them. */
+    private static final class Theme {
+        final int ink, ink3, accent, pos, neg, save, bg, c1, c2; final boolean sent, light;
+        Theme(Context c, JSONObject t) {
+            sent = t != null;
+            ink = col(c, t, "ink", R.color.widget_ink);
+            ink3 = col(c, t, "ink3", R.color.widget_ink_3);
+            accent = col(c, t, "accent", R.color.widget_accent);
+            pos = col(c, t, "pos", R.color.widget_pos);
+            neg = col(c, t, "neg", R.color.widget_neg);
+            save = col(c, t, "save", R.color.widget_save);
+            bg = col(c, t, "bg", R.color.widget_bg);
+            c1 = col(c, t, "c1", R.color.widget_accent);
+            c2 = col(c, t, "c2", R.color.widget_accent);
+            light = t != null && t.optBoolean("light", false);
+        }
+        private static int col(Context c, JSONObject t, String k, int fallback) {
+            try { if (t != null && t.has(k)) return Color.parseColor(t.getString(k)); } catch (Exception e) { /* fall back */ }
+            return ContextCompat.getColor(c, fallback);
+        }
+        void paint(Context c, RemoteViews v, Bundle o) {
+            v.setTextColor(R.id.label_balance, ink3);
+            v.setTextColor(R.id.label_brand, accent);
+            v.setTextColor(R.id.summary, ink3);
+            if (!sent) return;   // keeps the plain card from the layout
+            float dp = c.getResources().getDisplayMetrics().density;
+            int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            if (wDp <= 0) wDp = 320;
+            if (hDp <= 0) hDp = 180;
+            // drawn at up to 2x: sharp enough for the corners, small enough to send to the home screen
+            float s = Math.min(dp, 2f);
+            int w = Math.round(wDp * s), h = Math.round(hDp * s);
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            RectF r = new RectF(0, 0, w, h);
+            float rad = 26 * s;
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(withAlpha(bg, light ? 0xE6 : 0xD0));
+            cv.drawRoundRect(r, rad, rad, p);
+            p.setShader(new LinearGradient(0, 0, w, h, withAlpha(c1, light ? 0x22 : 0x38), withAlpha(c2, light ? 0x16 : 0x26), Shader.TileMode.CLAMP));
+            cv.drawRoundRect(r, rad, rad, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, s));
+            p.setColor(withAlpha(ink, 0x1A));   // a fine rim, like the app's cards
+            float in = p.getStrokeWidth() / 2;
+            cv.drawRoundRect(new RectF(in, in, w - in, h - in), rad, rad, p);
+            v.setImageViewBitmap(R.id.widget_bg, b);
+        }
+        private static int withAlpha(int c, int a) { return (c & 0x00FFFFFF) | (a << 24); }
     }
 
     /** "Tomorrow", or "Thu 25 Dec" */

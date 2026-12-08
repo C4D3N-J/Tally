@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home-screen widget. Filled in by BalanceWidget.render(). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The home-screen widget. Filled in by BalanceWidget. widget_bg is the card: the plain one below until the app
+     sends its theme, then one BalanceWidget paints in the theme's colours. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg"
+        android:contentDescription="@null" />
+
+<LinearLayout
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
     android:orientation="vertical"
     android:paddingStart="20dp"
     android:paddingEnd="20dp"
@@ -20,12 +32,14 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:id="@+id/label_balance"
             android:text="Balance"
             android:textColor="@color/widget_ink_3"
             android:textSize="13sp" />
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:id="@+id/label_brand"
             android:text="Tally"
             android:textColor="@color/widget_accent"
             android:textSize="13sp"
@@ -269,3 +283,4 @@
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
+</FrameLayout>
