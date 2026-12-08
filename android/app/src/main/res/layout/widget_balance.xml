@@ -23,6 +23,13 @@
     android:paddingTop="16dp"
     android:paddingBottom="14dp">
 
+    <!-- the balance part: tapping it opens Home (BalanceWidget.draw) -->
+    <LinearLayout
+        android:id="@+id/widget_head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -66,6 +73,8 @@
         android:text="to show your balance here"
         android:textColor="@color/widget_ink_3"
         android:textSize="12.5sp" />
+
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"

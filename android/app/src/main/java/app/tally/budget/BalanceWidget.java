@@ -68,6 +68,10 @@ public class BalanceWidget extends AppWidgetProvider {
         // tap: open Tally
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // tap the balance: Home (src/main.js openLink handles app.tally.budget://home)
+        Intent home = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://home"), c, MainActivity.class)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        v.setOnClickPendingIntent(R.id.widget_head, PendingIntent.getActivity(c, 1, home, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Bundle o = m.getAppWidgetOptions(id);
         try { fill(c, v, rowsFor(o), o); } catch (Exception e) { /* keeps "Open Tally" */ }
         m.updateAppWidget(id, v);

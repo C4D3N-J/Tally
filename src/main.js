@@ -160,9 +160,16 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   if (keepScroll) scrollTo(0, y);
 }
 
-// A payment tapped on the home-screen widget (app.tally.budget://item/<id>): Activity at its month, with it open,
-// as if you'd tapped it there. id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
-async function openItem(url) {
+// A tap on the home-screen widget. The balance (app.tally.budget://home): Home, this month.
+// A payment (app.tally.budget://item/<id>): Activity at its month, with it open, as if you'd tapped it there.
+// id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
+async function openLink(url) {
+  if (/^app\.tally\.budget:\/\/home\/?$/.test(url || "")) {
+    while (closeTop()) { /* close any open windows first */ }
+    ctx.month = thisMonth();
+    if (current === "home") await show("home", "same"); else location.hash = "#/home";
+    return;
+  }
   const m = /\/\/item\/(.+)$/.exec(url || "");
   if (!m) return;
   const id = decodeURIComponent(m[1]);
@@ -243,8 +250,8 @@ async function boot() {
 
   if (Capacitor.isNativePlatform()) {
     // a row tapped on the home-screen widget: while Tally is open, or the tap that started it
-    App.addListener("appUrlOpen", (e) => openItem(e.url));
-    App.getLaunchUrl().then((l) => l?.url && openItem(l.url)).catch(() => {});
+    App.addListener("appUrlOpen", (e) => openLink(e.url));
+    App.getLaunchUrl().then((l) => l?.url && openLink(l.url)).catch(() => {});
     App.addListener("backButton", () => {
       if (document.querySelector("#splash")) return;
       if (closeTop()) return;
