@@ -1,6 +1,6 @@
 // The add / edit sheet: a big amount on its own calculator keypad, a liquid Expense/Income switch, category chips that light
 // up, and a save that sparks. Learns "payee -> category" so the next one is pre-picked.
-import { db, saveTxn, learnRule, skipOccurrence, setOnceAmount, SAVE_LOOK } from "../db.js";
+import { db, saveTxn, learnRule, skipOccurrence, setOnceAmount, setOnceDate, moveSchedule, SAVE_LOOK } from "../db.js";
 import { esc, money, today, dayLabel, currencySymbol, shortDate, addPeriod } from "../fmt.js";
 import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
@@ -44,6 +44,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const series = expected ? await db.recurring.get(expected.recurringId)
     : txn ? (txn.recurringId && await db.recurring.get(txn.recurringId)) || (!txn.saved && txn.categoryId ? await linkedRepeat(txn.categoryId) : null) || null : null;
   const isSaveSeries = !!series?.saved;
+  const orig = expected ? expected.orig ?? expected.date : null;   // the day this run is scheduled for (one-offs are kept under it)
   const per = series?.every === "month" ? "month" : series ? "one" : "";
   st.scope = "one";   // "one": this run only; "all": the schedule's amount from now on
 
@@ -125,8 +126,11 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     if (!box) return;
     const c = evaluate(st.expr);
     const usual = Math.abs(series.saved || series.amount || 0);
-    box.hidden = !usual || !c || c <= 0 || c === usual || (st.kind === "save") !== isSaveSeries;
-    box.querySelector(".scope-usual").textContent = `Usually ${money(usual)}. Change it for`;
+    const newAmt = !!usual && !!c && c > 0 && c !== usual;
+    const newDay = !!expected && st.date !== orig && st.date > today();   // a day that's passed: it's a real one now
+    box.hidden = !(newAmt || newDay) || (st.kind === "save") !== isSaveSeries;
+    // "Usually R 2 707", "Due 1 Feb" or "Usually R 2 707 on 1 Feb"
+    if (!box.hidden) box.querySelector(".scope-usual").textContent = `${newAmt ? `Usually ${money(usual)}${newDay ? ` on ${shortDate(orig)}` : ""}` : `Due ${shortDate(orig)}`}. Change it for`;
   }
   // shrink the number until it fits beside the currency and the two buttons (measured, so it works for any length,
   // font or currency). Runs once per key press, not per frame.
@@ -164,7 +168,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
         <span>${otherOn ? esc(other.emoji) : icon("plus")}</span><small>Other</small></button>`;
   }
   function paintAcct() { el.querySelectorAll("[data-acct]").forEach((b) => b.classList.toggle("on", +b.dataset.acct === st.accountId)); }
-  function paintDate() { el.querySelector(".date-label").textContent = dayLabel(st.date); }
+  function paintDate() { el.querySelector(".date-label").textContent = dayLabel(st.date); paintScope(); }
 
   paintAmount(); paintKind(); paintAcct(); paintDate();
 
@@ -337,7 +341,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       if (pick === "due") { st.date = rep.next; paintDate(); } else advance = false;
     }
     const onlyThis = scopeOne();
-    if (expected) { advance = false; await skipOccurrence(expected.recurringId, expected.date); await setOnceAmount(expected.recurringId, expected.date, null); }   // it's real now: don't expect it as well
+    if (expected) { advance = false; await skipOccurrence(expected.recurringId, orig); await setOnceAmount(expected.recurringId, orig, null); await setOnceDate(expected.recurringId, orig, null); }   // it's real now: don't expect it as well
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId ?? expected?.recurringId, importHash: txn?.importHash });
     if (st.payee) await learnRule(st.payee, st.categoryId);
     if (!onlyThis) await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn, advance });
@@ -357,16 +361,23 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   // amount for that day only, or the schedule's new amount for every one. Nothing is added to your transactions until
   // the day comes. value: the amount, or for a save what's put away. Returns true when it handled the save.
   async function keepExpected(value, btn) {
-    if (!expected || !series || st.date !== expected.date || st.accountId !== expected.accountId) return false;
+    // a day that's already passed: it happened, so it becomes a real transaction instead
+    if (!expected || !series || st.date <= today() || st.accountId !== expected.accountId) return false;
     if (isSaveSeries ? st.kind !== "save" : st.kind === "save" || st.categoryId !== expected.categoryId) return false;
     const one = scopeOne();
-    if (one) await setOnceAmount(series.id, expected.date, value);
-    else { await db.recurring.update(series.id, isSaveSeries ? { saved: value } : { amount: value }); await setOnceAmount(series.id, expected.date, null); }
+    if (one) { await setOnceAmount(series.id, orig, value); await setOnceDate(series.id, orig, st.date); }
+    else {
+      // every one from now on: the new amount, and on a new day the schedule moves to that day
+      const key = st.date !== orig ? await moveSchedule(series.id, orig, st.date) : orig;
+      await db.recurring.update(series.id, isSaveSeries ? { saved: value } : { amount: value });
+      await setOnceAmount(series.id, key, null);
+    }
     buzz.ok();
     sparksAt(btn, isSaveSeries ? SAVE_LOOK.color : "var(--au-c3)", 16);
     await s.close(true);
     ctx.refresh({ refs: true, flash: true });
-    if (one) toast(`${expected.payee || "It"} on ${shortDate(expected.date)}: ${money(Math.abs(value))}, just this ${per === "month" ? "month" : "once"}`);
+    if (one) toast(`${expected.payee || "It"}: ${money(Math.abs(value))} on ${shortDate(st.date)}, just this ${per === "month" ? "month" : "once"}`);
+    else if (st.date !== orig) toast(`${expected.payee || "It"} is now due every ${series.every} from ${shortDate(st.date)}`);
     return true;
   }
   // A save: amount 0, `saved` set, so the balance stays the same. "Every month" also adds a repeating save from next month.
@@ -375,7 +386,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const payee = st.payee.trim();
     if (await keepExpected(saved, btn)) return;
     let recurringId = txn?.recurringId ?? expected?.recurringId;
-    if (expected) { await skipOccurrence(expected.recurringId, expected.date); await setOnceAmount(expected.recurringId, expected.date, null); }
+    if (expected) { await skipOccurrence(expected.recurringId, orig); await setOnceAmount(expected.recurringId, orig, null); await setOnceDate(expected.recurringId, orig, null); }
     if (scopeAll()) await db.recurring.update(series.id, { saved });   // "Every month": the repeating save's new amount
     if (!txn && !expected && st.saveRepeat) {
       recurringId = await db.recurring.add({ payee: payee || SAVE_LOOK.name, kind: "save", amount: 0, saved, categoryId: null, accountId: st.accountId,
@@ -391,10 +402,10 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
 
   el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
     if (expected) {
-      await skipOccurrence(expected.recurringId, expected.date);
+      await skipOccurrence(expected.recurringId, orig);
       await s.close(true);
       ctx.refresh();
-      toast(`Skipped ${expected.payee || "it"} on ${shortDate(expected.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(expected.recurringId, expected.date, false); ctx.refresh({ flash: true }); } });
+      toast(`Skipped ${expected.payee || "it"} on ${shortDate(expected.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(expected.recurringId, orig, false); ctx.refresh({ flash: true }); } });
       return;
     }
     const ok = await confirmSheet({ title: "Delete this?", body: `${st.payee || "This transaction"}, ${money(txn.saved || txn.amount)}`, yes: "Delete", danger: true, from: e.currentTarget });

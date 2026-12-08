@@ -146,7 +146,8 @@ function repRow(r, refs, sum, month) {
   const c = refs.cat[r.categoryId];
   const paid = sum.list.some((t) => (t.recurringId === r.id || (r.fromCategory && t.categoryId === r.categoryId)) && t.date <= today());
   const income = r.amount > 0;
-  const when = !r.active ? "Paused" : r.next.slice(0, 7) === month ? `${income ? "Expected" : "Due"} ${shortDate(r.next)}` : `Next ${shortDate(r.next)}`;
+  const on = r.moved?.[r.next] || r.next;   // the next one may be moved to another day, just this once
+  const when = !r.active ? "Paused" : on.slice(0, 7) === month ? `${income ? "Expected" : "Due"} ${shortDate(on)}` : `Next ${shortDate(on)}`;
   const own = r.active && r.next.slice(0, 7) === month ? r.once?.[r.next] : null;   // a different amount for this one only
   const amt = own ?? r.amount;
   return `<button class="up-row ${r.active ? "" : "off"}" data-act="rep" data-id="${r.id}">

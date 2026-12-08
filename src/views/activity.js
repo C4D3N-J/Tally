@@ -78,10 +78,10 @@ export async function render(view, ctx) {
 /** Skip one expected run of a repeating item (it won't be added that day); undo brings it back. */
 export async function skipWithUndo(ctx, x, wrap) {
   if (!x) return;
-  await skipOccurrence(x.recurringId, x.date);
+  await skipOccurrence(x.recurringId, x.orig ?? x.date);
   if (wrap) { wrap.style.height = wrap.offsetHeight + "px"; requestAnimationFrame(() => { wrap.classList.add("collapsing"); wrap.style.height = "0px"; }); }
   setTimeout(() => ctx.refresh(), wrap ? 300 : 0);
-  toast(`Skipped ${x.payee || "it"} on ${shortDate(x.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(x.recurringId, x.date, false); ctx.refresh({ flash: true }); } });
+  toast(`Skipped ${x.payee || "it"} on ${shortDate(x.date)}`, { action: "Undo", onAction: async () => { await skipOccurrence(x.recurringId, x.orig ?? x.date, false); ctx.refresh({ flash: true }); } });
 }
 
 export async function deleteWithUndo(ctx, id, wrap) {

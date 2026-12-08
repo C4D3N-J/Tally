@@ -186,25 +186,37 @@ export async function learnRule(payee, categoryId) {
   else await db.rules.add({ match, categoryId });
 }
 
-/** Post any recurring bills/income that have come due, up to today. Returns how many were added. */
+/** Post any recurring bills/income that have come due, up to today. Returns how many were added.
+ *  A run moved to another day (r.moved) is added on that day instead: earlier or later than scheduled. */
 export async function postDueRecurring() {
   const t = today();
   // amount 0 = a repeating category with no amount yet (it's taken from the first one you add): nothing to add
-  const due = await db.recurring.where("next").belowOrEqual(t).filter((r) => r.active && (!!r.amount || !!r.saved)).toArray();
+  const due = (await db.recurring.filter((r) => r.active && (!!r.amount || !!r.saved)).toArray())
+    .filter((r) => (r.next && r.next <= t) || Object.values(r.moved || {}).some((at) => at && at <= t));
   let n = 0;
   for (const r of due) {
+    const moved = { ...(r.moved || {}) }, skip = r.skip || [];
+    const post = async (orig, date) => {
+      if (skip.includes(orig)) return;   // skipped from Activity
+      // already there (e.g. added ahead as "the 23 Jan one" and the schedule was moved back afterwards): don't add it twice
+      const have = await db.txns.where("date").equals(date).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
+      if (have) return;
+      const own = r.once?.[orig];   // a different amount for this run only
+      await saveTxn({ date, amount: r.saved ? 0 : own ?? (r.amount || 0), saved: r.saved ? own ?? r.saved : 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      n++;
+    };
+    // runs moved to a day that has come: add them on that day, and mark them done ("")
+    for (const [o, at] of Object.entries(moved)) if (at && at <= t) { await post(o, at); moved[o] = ""; }
     let next = r.next, guard = 0;
     while (next <= t && guard++ < 60) {
-      // already there (e.g. added ahead as "the 23 Jan one" and the schedule was moved back afterwards): don't add it twice
-      if ((r.skip || []).includes(next)) { next = addPeriod(next, r.every); continue; }   // skipped from Activity
-      const have = await db.txns.where("date").equals(next).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
-      if (have) { next = addPeriod(next, r.every); continue; }
-      const own = r.once?.[next];   // a different amount for this run only
-      await saveTxn({ date: next, amount: r.saved ? 0 : own ?? (r.amount || 0), saved: r.saved ? own ?? r.saved : 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      const at = moved[next];
+      if (at === "") delete moved[next];   // added on its moved day already
+      else if (!at) await post(next, next);
+      // else: moved to a later day, still to come (it stays in r.moved until then)
       next = addPeriod(next, r.every);
-      n++;
     }
-    await db.recurring.update(r.id, { next, once: pruneOnce(r.once) });
+    for (const [o, at] of Object.entries(moved)) if (at === "" && o < next) delete moved[o];
+    await db.recurring.update(r.id, { next, moved, once: pruneOnce(r.once, moved) });
   }
   return n;
 }
@@ -221,7 +233,7 @@ export async function expectedBetween(start, end) {
 export async function skipOccurrence(recurringId, date, skip = true) {
   const r = await db.recurring.get(recurringId);
   if (!r) return;
-  const set = new Set((r.skip || []).filter((d) => d >= today()));
+  const set = new Set((r.skip || []).filter((d) => d >= today() || r.moved?.[d]));   // a moved run keeps its skip until its day
   if (skip) set.add(date); else set.delete(date);
   await db.recurring.update(r.id, { skip: [...set].sort() });
 }
@@ -231,23 +243,43 @@ export async function skipOccurrence(recurringId, date, skip = true) {
 export async function setOnceAmount(recurringId, date, amount) {
   const r = await db.recurring.get(recurringId);
   if (!r) return;
-  const once = { ...pruneOnce(r.once) };
+  const once = { ...pruneOnce(r.once, r.moved) };
   if (amount == null || amount === (r.saved || r.amount)) delete once[date]; else once[date] = Math.round(amount);
   await db.recurring.update(r.id, { once });
 }
-/** Drop one-off amounts for dates that have passed (they've been added as transactions by then). */
-function pruneOnce(once) {
+/** Move one run of a repeating item to another day, for that run only (date null or its own date: back to normal). */
+export async function setOnceDate(recurringId, orig, date) {
+  const r = await db.recurring.get(recurringId);
+  if (!r) return;
+  const moved = { ...(r.moved || {}) };
+  if (!date || date === orig) delete moved[orig]; else moved[orig] = date;
+  await db.recurring.update(r.id, { moved });
+}
+/** "Every month" with a new date: the schedule moves to that day from this run on (see reanchor in cash.js). Returns
+ *  the run's new key. */
+export async function moveSchedule(recurringId, orig, date) {
+  const { reanchor } = await import("./cash.js");
+  const r = await db.recurring.get(recurringId);
+  const a = r && reanchor(r, orig, date);
+  if (!a) return orig;
+  await db.recurring.update(r.id, { next: a.next, moved: a.moved, once: a.once, skip: a.skip });
+  return a.key;
+}
+/** Drop one-off amounts for runs that have passed (they've been added as transactions by then), except runs moved to a
+ *  later day that haven't come yet. */
+function pruneOnce(once, moved = {}) {
   const t = today();
-  return Object.fromEntries(Object.entries(once || {}).filter(([d]) => d >= t));
+  return Object.fromEntries(Object.entries(once || {}).filter(([d]) => d >= t || moved[d]));
 }
 
 /** What's coming: the next of each repeating payment, plus anything you've added with a future date. */
 export async function upcoming(limit = 5) {
+  const { projectRecurring } = await import("./cash.js");
   const reps = (await db.recurring.orderBy("next").filter((r) => r.active).toArray()).map((r) => {
-    let next = r.next, guard = 0;
-    while ((r.skip || []).includes(next) && guard++ < 60) next = addPeriod(next, r.every);   // a skipped one isn't coming
-    const own = r.once?.[next];
-    return { ...r, next, ...(own == null ? {} : r.saved ? { saved: own, usual: r.saved } : { amount: own, usual: r.amount }) };
+    // the next run that's still coming: skipped ones aren't, a moved one is on its new day (amount 0: not set yet)
+    const run = (r.amount || r.saved) && r.next ? projectRecurring([r], today(), addPeriod(r.next, "year")).sort((a, b) => a.date.localeCompare(b.date))[0] : null;
+    if (!run) return { ...r };
+    return { ...r, next: run.date, ...(run.usual != null ? (r.saved ? { saved: run.saved, usual: r.saved } : { amount: run.amount, usual: r.amount }) : {}) };
   });
   const later = (await db.txns.where("date").above(today()).toArray()).map((t) => ({ ...t, next: t.date, scheduled: true }));
   // a repeating item whose next one is already there as a scheduled transaction shows once, as that transaction

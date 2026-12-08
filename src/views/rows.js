@@ -1,5 +1,5 @@
 // One transaction row, used on Home and Activity. Swipe left to delete (with undo), tap to edit.
-import { esc, money, dayLabel, today } from "../fmt.js";
+import { esc, money, dayLabel, today, shortDate } from "../fmt.js";
 import { icon } from "../ui.js";
 import { buzz } from "../fx.js";
 import { SAVE_LOOK } from "../db.js";
@@ -33,7 +33,7 @@ export function txnRow(t, refs, i = 0, opts = {}) {
     <div class="row-del" aria-hidden="true">${icon("trash")}</div>
     <button class="row" data-act="${act}" data-id="${t.id}">
       <span class="row-ic" style="--c:${color}">${esc(L.emoji)}</span>
-      <span class="row-main"><b>${esc(title)}</b><small>${t.projected ? `<em class="sched">Expected</em> ${t.usual != null ? `<em class="sched once">usually ${esc(money(Math.abs(t.usual), { whole: true }))}</em> ` : ""}` : later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
+      <span class="row-main"><b>${esc(title)}</b><small>${t.projected ? `<em class="sched">Expected</em> ${t.usual != null ? `<em class="sched once">usually ${esc(money(Math.abs(t.usual), { whole: true }))}</em> ` : ""}${t.movedFrom ? `<em class="sched once">moved from ${esc(shortDate(t.movedFrom))}</em> ` : ""}` : later ? `<em class="sched">Scheduled</em> ` : ""}${esc(sub)}${t.note ? " · " + esc(t.note) : ""}</small></span>
       ${L.amt}
     </button>
   </div>`;

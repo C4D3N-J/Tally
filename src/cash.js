@@ -6,20 +6,58 @@
 import { addPeriod, monthBounds, shiftMonth } from "./fmt.js";
 
 /** The expected future runs of each active repeating payment, after `after` and up to `until` (both "YYYY-MM-DD").
- *  Dates in r.skip (ones you skipped, or turned into a real transaction from Activity) are left out. A date in r.once
- *  ({ "YYYY-MM-DD": cents }) has its own amount (for a save, what's put away) for that run only; the item then carries `usual` (the normal amount). */
+ *  Each run is keyed by its scheduled date (`orig`), which is what the one-off changes below are stored under:
+ *  - r.skip: runs you skipped, or turned into a real transaction from Activity, are left out;
+ *  - r.once ({ orig: cents }): its own amount (for a save, what's put away) for that run only; the item then carries
+ *    `usual` (the normal amount);
+ *  - r.moved ({ orig: "YYYY-MM-DD" }): that run happens on another day, just this once. "" means it has been added
+ *    already on its new day. A run moved later than the next scheduled one still shows until it's added. */
 export function projectRecurring(reps, after, until) {
   const out = [];
   for (const r of reps) {
     if (!r.active || !(r.amount || r.saved) || !r.next) continue;
+    const moved = r.moved || {}, skip = r.skip || [];
+    const usual = r.saved || r.amount;
+    const add = (orig, at) => {
+      if (at === "" || !(at > after) || at > until || skip.includes(orig)) return;
+      const own = r.once?.[orig], v = own ?? usual;
+      out.push({ id: `p${r.id}-${orig}`, date: at, orig, ...(at !== orig ? { movedFrom: orig } : {}), amount: r.saved ? 0 : v, ...(own != null ? { usual } : {}),
+        categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true,
+        ...(r.saved ? { kind: "save", saved: v, amount: 0 } : {}) });
+    };
+    // one period past `until`, so a run moved earlier into the range is still found
+    const stop = addPeriod(until, r.every);
     let d = r.next, guard = 0;
-    while (d <= until && guard++ < 400) {
-      // a save's one-off value is what's put away (r.saved); anything else's is its amount
-      const usual = r.saved || r.amount, own = r.once?.[d], v = own ?? usual;
-      if (d > after && !(r.skip || []).includes(d)) out.push({ id: `p${r.id}-${d}`, date: d, amount: r.saved ? 0 : v, ...(own != null ? { usual } : {}), categoryId: r.categoryId, accountId: r.accountId,
-        payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true, ...(r.saved ? { kind: "save", saved: v, amount: 0 } : {}) });
-      d = addPeriod(d, r.every);
-    }
+    while (d <= stop && guard++ < 400) { add(d, moved[d] ?? d); d = addPeriod(d, r.every); }
+    for (const [o, at] of Object.entries(moved)) if (o < r.next) add(o, at);   // moved later, past the schedule
+  }
+  return out;
+}
+
+/**
+ * "Every month" with a new date: the schedule moves to the new day from run `orig` on. Runs before it keep their
+ * dates, and one-off changes (amount, skip, a moved day) stay with the run they were made for. Returns
+ * { next, moved, once, skip, key } (key: what `orig` is called from now on), or null if orig isn't a run of r.
+ */
+export function reanchor(r, orig, newDate) {
+  const moved = r.moved || {}, once = r.once || {}, skip = r.skip || [];
+  let k = 0, d = r.next;
+  while (d < orig && k < 400) { d = addPeriod(d, r.every); k++; }
+  if (d !== orig) return null;
+  const next = addPeriod(newDate, r.every, -k);
+  const out = { next, moved: {}, once: {}, skip: [], key: null };
+  // anything from before the schedule (moved later, not added yet) stays as it is
+  for (const [o, at] of Object.entries(moved)) if (o < r.next) out.moved[o] = at;
+  for (const [o, v] of Object.entries(once)) if (o < r.next) out.once[o] = v;
+  for (const o of skip) if (o < r.next) out.skip.push(o);
+  const last = [...Object.keys(moved), ...Object.keys(once), ...skip, orig].sort().at(-1);
+  let e = next, i = 0;
+  for (d = r.next; i < 400 && (d <= last || i <= k); i++, d = addPeriod(d, r.every), e = addPeriod(e, r.every)) {
+    const at = i < k ? moved[d] ?? d : i === k ? newDate : moved[d];
+    if (at != null && at !== e) out.moved[e] = at;
+    if (once[d] != null) out.once[e] = once[d];
+    if (skip.includes(d)) out.skip.push(e);
+    if (i === k) out.key = e;
   }
   return out;
 }
