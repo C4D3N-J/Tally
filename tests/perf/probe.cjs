@@ -61,7 +61,7 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   // Tally leaves the screen
   await p.addInitScript({ path: require("path").join(__dirname, "fakebridge.js") });
   await p.goto(URL + "#/settings"); await p.reload(); await p.waitForTimeout(2500);
-  await p.locator("[data-lock] .switch").tap(); await p.waitForTimeout(2000);
+  await p.locator("label:has([data-lock-toggle]) .switch").tap(); await p.waitForTimeout(2000);
   await p.evaluate(() => window.__fire("pause"));
   fails += await measure("lock screen", WINDOW);
   console.log(errs.length ? "page errors: " + errs.join(" | ") : "no page errors");
