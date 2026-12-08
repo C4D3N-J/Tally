@@ -163,6 +163,20 @@ export function testItems(tests, shift = 0) {
   return out;
 }
 
+/** The same number as lowestFrom(cashTimeline(base + extra), from).low.bal, from the base's days ({ date, end }, in
+ *  order) and the extra items, without rebuilding the timeline. */
+export function lowWith(baseDays, start, from, extra) {
+  const ex = [...extra].sort((a, b) => a.date.localeCompare(b.date));
+  let bal = start, add = 0, i = 0, j = 0, now = start, low = Infinity;
+  while (i < baseDays.length || j < ex.length) {
+    const d = j >= ex.length || (i < baseDays.length && baseDays[i].date <= ex[j].date) ? baseDays[i].date : ex[j].date;
+    while (i < baseDays.length && baseDays[i].date === d) bal = baseDays[i++].end;
+    while (j < ex.length && ex[j].date === d) add += ex[j++].amount;
+    if (d <= from) now = bal + add; else low = Math.min(low, bal + add);
+  }
+  return Math.min(now, low);
+}
+
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 
 /** The last month a test purchase pays in. */
@@ -186,11 +200,14 @@ export function affordTests(base, tests, from) {
   const endOf = (ms, key) => ms.find((m) => m.key === key)?.end;
   const lastKey = months.at(-1)?.key;
   let earliest = null;
+  // the search tries up to 183 dates: each one walks the base days once with the moved payments merged in, rather than
+  // rebuilding the whole timeline (six months of days and budget items) every time
+  const baseDays = without.flatMap((m) => m.days), baseStart = without[0]?.start ?? base.opening;
   if (!ok) {
     for (let shift = 1; shift <= 183; shift++) {
       const moved = tests.map((t) => ({ ...t, date: addDays(t.date, shift) }));
       if (testsEnd(moved) > base.toMonth) break;   // past what the projection covers: can't tell
-      if (lowestFrom(run(shift), from).low.bal >= floor) { earliest = addDays(tests.map((t) => t.date).sort()[0], shift); break; }
+      if (lowWith(baseDays, baseStart, from, testItems(tests, shift)) >= floor) { earliest = addDays(tests.map((t) => t.date).sort()[0], shift); break; }
     }
   }
   return { months, ok, low, baseLow, floor, earliest, endWith: endOf(months, lastKey), endWithout: endOf(without, lastKey), lastKey };

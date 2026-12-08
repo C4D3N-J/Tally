@@ -37,3 +37,14 @@ test("nothing would make it fit inside the projection", () => {
   assert.equal(r.ok, false);
   assert.equal(r.earliest, null);
 });
+
+test("lowWith matches rebuilding the timeline", async () => {
+  const { cashTimeline, lowestFrom, lowWith } = await import("../src/cash.js");
+  const without = cashTimeline(base);
+  const days = without.flatMap((m) => m.days);
+  for (const shift of [0, 3, 17, 40]) {
+    const extra = testItems([{ id: 1, name: "TV", amount: 300000, date: "2026-12-10", months: 3 }], shift);
+    const slow = lowestFrom(cashTimeline({ ...base, items: [...base.items, ...extra] }), "2026-12-08").low.bal;
+    assert.equal(lowWith(days, without[0].start, "2026-12-08", extra), slow);
+  }
+});
