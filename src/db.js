@@ -142,6 +142,9 @@ export async function cashTimelineData(upTo) {
   return { months: cashTimeline({ opening, items, toMonth }), opening };
 }
 
+/** How far ahead the cash report, Insights and the month switcher always reach. */
+export const MONTHS_AHEAD = 6;
+
 /** What the timeline is built from: the opening balance, every transaction plus the expected repeating payments and
  *  (months ahead) budgets, and the last month to show. The cash report adds test purchases to these. */
 export async function cashInputs(upTo) {
@@ -149,8 +152,8 @@ export async function cashInputs(upTo) {
   const [accounts, txns, reps, categories] = await Promise.all([db.accounts.toArray(), db.txns.toArray(), db.recurring.toArray(), db.categories.toArray()]);
   const live = new Set(accounts.filter((a) => !a.archived).map((a) => a.id));
   const opening = accounts.filter((a) => !a.archived).reduce((s, a) => s + (a.opening || 0), 0);
-  // always through next month; further when a later month is being looked at, so its projection is complete
-  const next = shiftMonth(today().slice(0, 7), 1);
+  // always six months ahead (the cash report and Insights look that far); further when a later month is being looked at
+  const next = shiftMonth(today().slice(0, 7), MONTHS_AHEAD);
   const toMonth = upTo && upTo > next ? upTo : next;
   const until = monthBounds(toMonth).end;
   const projected = dropPosted(projectRecurring(reps.filter((r) => live.has(r.accountId)), today(), until), txns);

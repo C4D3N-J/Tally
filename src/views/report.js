@@ -1,7 +1,7 @@
 // The cumulative cash report: every income and expense, oldest at the top, grouped by month and then by day, with a
 // running balance. Each month's header (it sticks while you're in that month) shows what you came in with, what came
 // in and went out, and what's left. Each day shows the balance at the end of that day, so you can see how low it gets
-// before pay day. Repeating payments that haven't come due yet are shown as "Expected" through the end of next month.
+// before pay day. Repeating payments that haven't come due yet are shown as "Expected" six months ahead (MONTHS_AHEAD in db.js).
 // Opens scrolled to today.
 import { db, cashTimelineData, cashInputs, saveTxn } from "../db.js";
 import { esc, money, monthName, today, parseIso, shiftMonth, shortDate, currencySymbol } from "../fmt.js";

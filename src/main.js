@@ -2,7 +2,7 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { App } from "@capacitor/app";
-import { db, ensureSeeded, loadRefs, getSetting, postDueRecurring } from "./db.js";
+import { db, ensureSeeded, loadRefs, getSetting, postDueRecurring, MONTHS_AHEAD } from "./db.js";
 import { setCurrency, guessCurrency, thisMonth, shiftMonth } from "./fmt.js";
 import { icon, closeTop, toast } from "./ui.js";
 import { swapViews, setHaptics, buzz, sparksAt, live, wobble } from "./fx.js";
@@ -139,10 +139,10 @@ function show(routeFull, dir, opts) {
 }
 async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   const latest = (await db.txns.orderBy("date").last())?.date?.slice(0, 7);
-  // you can always look one month ahead (repeating items expected then show in Activity), or further if something's scheduled
+  // you can always look six months ahead (repeating items expected then show in Activity), or further if something's scheduled
   // ...and up to a year ahead when something repeats, so any run of a repeating payment can be changed for its month
   const reps = await db.recurring.filter((r) => !!r.active).count();
-  const ahead = shiftMonth(thisMonth(), reps ? 12 : 1);
+  const ahead = shiftMonth(thisMonth(), reps ? 12 : MONTHS_AHEAD);
   ctx.lastMonth = latest && latest > ahead ? latest : ahead;
   const [route, sub] = routeFull.split("/");
   const mod = await (views[route] || views.home)();
