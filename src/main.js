@@ -140,7 +140,9 @@ function show(routeFull, dir, opts) {
 async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   const latest = (await db.txns.orderBy("date").last())?.date?.slice(0, 7);
   // you can always look one month ahead (repeating items expected then show in Activity), or further if something's scheduled
-  const ahead = shiftMonth(thisMonth(), 1);
+  // ...and up to a year ahead when something repeats, so any run of a repeating payment can be changed for its month
+  const reps = await db.recurring.filter((r) => !!r.active).count();
+  const ahead = shiftMonth(thisMonth(), reps ? 12 : 1);
   ctx.lastMonth = latest && latest > ahead ? latest : ahead;
   const [route, sub] = routeFull.split("/");
   const mod = await (views[route] || views.home)();

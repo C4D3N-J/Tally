@@ -147,10 +147,12 @@ function repRow(r, refs, sum, month) {
   const paid = sum.list.some((t) => (t.recurringId === r.id || (r.fromCategory && t.categoryId === r.categoryId)) && t.date <= today());
   const income = r.amount > 0;
   const when = !r.active ? "Paused" : r.next.slice(0, 7) === month ? `${income ? "Expected" : "Due"} ${shortDate(r.next)}` : `Next ${shortDate(r.next)}`;
+  const own = r.active && r.next.slice(0, 7) === month ? r.once?.[r.next] : null;   // a different amount for this one only
+  const amt = own ?? r.amount;
   return `<button class="up-row ${r.active ? "" : "off"}" data-act="rep" data-id="${r.id}">
     <span class="row-ic" style="--c:${c?.color || "#64748b"}">${esc(c?.emoji || "↻")}</span>
-    <span class="row-main"><b>${esc(c && r.fromCategory ? c.name : r.payee)}</b><small>Every ${esc(r.every)} · ${esc(when)}${paid ? ` · <span class="pos">${income ? "received" : "paid"} this month</span>` : ""}</small></span>
-    <span class="row-amt ${r.amount > 0 ? "pos" : ""}">${r.amount ? money(r.amount, { sign: true }) : `<small class="text-ink-3">amount from the first one</small>`}</span></button>`;
+    <span class="row-main"><b>${esc(c && r.fromCategory ? c.name : r.payee)}</b><small>Every ${esc(r.every)} · ${esc(when)}${own != null ? ` · usually ${esc(money(Math.abs(r.amount), { whole: true }))}` : ""}${paid ? ` · <span class="pos">${income ? "received" : "paid"} this month</span>` : ""}</small></span>
+    <span class="row-amt ${amt > 0 ? "pos" : ""}">${amt ? money(amt, { sign: true }) : `<small class="text-ink-3">amount from the first one</small>`}</span></button>`;
 }
 
 function card(c, spent, pace, i) {

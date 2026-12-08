@@ -6,14 +6,16 @@
 import { addPeriod, monthBounds, shiftMonth } from "./fmt.js";
 
 /** The expected future runs of each active repeating payment, after `after` and up to `until` (both "YYYY-MM-DD").
- *  Dates in r.skip (ones you skipped, or turned into a real transaction from Activity) are left out. */
+ *  Dates in r.skip (ones you skipped, or turned into a real transaction from Activity) are left out. A date in r.once
+ *  ({ "YYYY-MM-DD": cents }) has its own amount for that run only; the item then carries `usual` (the normal amount). */
 export function projectRecurring(reps, after, until) {
   const out = [];
   for (const r of reps) {
     if (!r.active || !(r.amount || r.saved) || !r.next) continue;
     let d = r.next, guard = 0;
     while (d <= until && guard++ < 400) {
-      if (d > after && !(r.skip || []).includes(d)) out.push({ id: `p${r.id}-${d}`, date: d, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId,
+      const own = r.once?.[d];
+      if (d > after && !(r.skip || []).includes(d)) out.push({ id: `p${r.id}-${d}`, date: d, amount: own ?? r.amount, ...(own != null ? { usual: r.amount } : {}), categoryId: r.categoryId, accountId: r.accountId,
         payee: r.payee, recurringId: r.id, fromCategory: !!r.fromCategory, projected: true, ...(r.saved ? { kind: "save", saved: r.saved, amount: 0 } : {}) });
       d = addPeriod(d, r.every);
     }

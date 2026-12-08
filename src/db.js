@@ -196,11 +196,11 @@ export async function postDueRecurring() {
       if ((r.skip || []).includes(next)) { next = addPeriod(next, r.every); continue; }   // skipped from Activity
       const have = await db.txns.where("date").equals(next).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
       if (have) { next = addPeriod(next, r.every); continue; }
-      await saveTxn({ date: next, amount: r.amount || 0, saved: r.saved || 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      await saveTxn({ date: next, amount: r.once?.[next] ?? (r.amount || 0), saved: r.saved || 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
       next = addPeriod(next, r.every);
       n++;
     }
-    await db.recurring.update(r.id, { next });
+    await db.recurring.update(r.id, { next, once: pruneOnce(r.once) });
   }
   return n;
 }
@@ -222,12 +222,26 @@ export async function skipOccurrence(recurringId, date, skip = true) {
   await db.recurring.update(r.id, { skip: [...set].sort() });
 }
 
+/** Set (or clear, with amount null) the amount of one run of a repeating item, for that date only. */
+export async function setOnceAmount(recurringId, date, amount) {
+  const r = await db.recurring.get(recurringId);
+  if (!r) return;
+  const once = { ...pruneOnce(r.once) };
+  if (amount == null || amount === r.amount) delete once[date]; else once[date] = Math.round(amount);
+  await db.recurring.update(r.id, { once });
+}
+/** Drop one-off amounts for dates that have passed (they've been added as transactions by then). */
+function pruneOnce(once) {
+  const t = today();
+  return Object.fromEntries(Object.entries(once || {}).filter(([d]) => d >= t));
+}
+
 /** What's coming: the next of each repeating payment, plus anything you've added with a future date. */
 export async function upcoming(limit = 5) {
   const reps = (await db.recurring.orderBy("next").filter((r) => r.active).toArray()).map((r) => {
     let next = r.next, guard = 0;
     while ((r.skip || []).includes(next) && guard++ < 60) next = addPeriod(next, r.every);   // a skipped one isn't coming
-    return { ...r, next };
+    return { ...r, next, ...(r.once?.[next] != null ? { amount: r.once[next], usual: r.amount } : {}) };
   });
   const later = (await db.txns.where("date").above(today()).toArray()).map((t) => ({ ...t, next: t.date, scheduled: true }));
   // a repeating item whose next one is already there as a scheduled transaction shows once, as that transaction
