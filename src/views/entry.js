@@ -40,8 +40,10 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   await loadRepeating();
   let autoPayee = null;   // the name we filled in (cleared again if you switch to a category that doesn't repeat)
   // the repeating payment this one belongs to, if any, so a new amount can be for this run only
-  const series = expected && !expected.saved ? await db.recurring.get(expected.recurringId)
-    : txn && !txn.saved && txn.categoryId ? await linkedRepeat(txn.categoryId) : null;
+  // (anything repeating: bills, income, saves, ones made in Settings or from a category's Repeats switch)
+  const series = expected ? await db.recurring.get(expected.recurringId)
+    : txn ? (txn.recurringId && await db.recurring.get(txn.recurringId)) || (!txn.saved && txn.categoryId ? await linkedRepeat(txn.categoryId) : null) || null : null;
+  const isSaveSeries = !!series?.saved;
   const per = series?.every === "month" ? "month" : series ? "one" : "";
   st.scope = "one";   // "one": this run only; "all": the schedule's amount from now on
 
@@ -122,8 +124,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const box = el.querySelector(".scope-box");
     if (!box) return;
     const c = evaluate(st.expr);
-    const usual = Math.abs(series.amount || 0);
-    box.hidden = !usual || !c || c <= 0 || c === usual || st.kind === "save";
+    const usual = Math.abs(series.saved || series.amount || 0);
+    box.hidden = !usual || !c || c <= 0 || c === usual || (st.kind === "save") !== isSaveSeries;
     box.querySelector(".scope-usual").textContent = `Usually ${money(usual)}. Change it for`;
   }
   // shrink the number until it fits beside the currency and the two buttons (measured, so it works for any length,
@@ -320,8 +322,10 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       return;
     }
     if (st.kind === "save") return addSave(e.currentTarget);
-    if (!st.categoryId) { shake(el.querySelector(".cats")); toast("Pick a category"); return; }
     const amount = st.kind === "income" ? cents() : -cents();
+    // an expected one kept as expected needs no category (a salary set up in Settings may not have one)
+    if (await keepExpected(amount, e.currentTarget)) return;
+    if (!st.categoryId) { shake(el.querySelector(".cats")); toast("Pick a category"); return; }
     // A new one in a repeating category, dated before the next payment is due: is it that payment (added now to set
     // its amount) or a separate one paid today? Guessing wrong either counts money that hasn't gone yet or skips a
     // payment, so ask.
@@ -332,23 +336,12 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
       if (!pick) return;
       if (pick === "due") { st.date = rep.next; paintDate(); } else advance = false;
     }
-    const onlyThis = series && st.scope === "one" && !el.querySelector(".scope-box").hidden;
-    // An expected one still on its day, in its category: it stays expected, with this amount for that day only (or the
-    // schedule's new amount for every one). Nothing is added to your transactions until the day comes.
-    if (expected && series && st.date === expected.date && st.categoryId === expected.categoryId && st.accountId === expected.accountId) {
-      if (onlyThis) await setOnceAmount(series.id, expected.date, amount);
-      else { await db.recurring.update(series.id, { amount }); await setOnceAmount(series.id, expected.date, null); }
-      buzz.ok();
-      sparksAt(e.currentTarget, "var(--au-c3)", 16);
-      await s.close(true);
-      ctx.refresh({ refs: true, flash: true });
-      if (onlyThis) toast(`${expected.payee || "It"} on ${shortDate(expected.date)}: ${money(amount)}, just this ${per === "month" ? "month" : "once"}`);
-      return;
-    }
+    const onlyThis = scopeOne();
     if (expected) { advance = false; await skipOccurrence(expected.recurringId, expected.date); await setOnceAmount(expected.recurringId, expected.date, null); }   // it's real now: don't expect it as well
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId ?? expected?.recurringId, importHash: txn?.importHash });
     if (st.payee) await learnRule(st.payee, st.categoryId);
     if (!onlyThis) await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn, advance });
+    if (scopeAll() && !series.fromCategory) await db.recurring.update(series.id, { amount });   // one made in Settings: noteRepeatPaid doesn't touch it
     buzz.ok();
     const btn = e.currentTarget;
     sparksAt(btn, "var(--au-c3)", 16);
@@ -356,12 +349,34 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     await s.close(true);
     ctx.refresh({ refs: true, flash: true });   // refs too: a repeating amount can change its budget
   });
+  // "Just this month" picked (and showing: the amount differs from the usual one), or "Every month"
+  const scopeShown = () => !!series && !el.querySelector(".scope-box").hidden;
+  const scopeOne = () => scopeShown() && st.scope === "one";
+  const scopeAll = () => scopeShown() && st.scope === "all";
+  // An expected one still on its day (same category and account; a save stays a save): it stays expected, with this
+  // amount for that day only, or the schedule's new amount for every one. Nothing is added to your transactions until
+  // the day comes. value: the amount, or for a save what's put away. Returns true when it handled the save.
+  async function keepExpected(value, btn) {
+    if (!expected || !series || st.date !== expected.date || st.accountId !== expected.accountId) return false;
+    if (isSaveSeries ? st.kind !== "save" : st.kind === "save" || st.categoryId !== expected.categoryId) return false;
+    const one = scopeOne();
+    if (one) await setOnceAmount(series.id, expected.date, value);
+    else { await db.recurring.update(series.id, isSaveSeries ? { saved: value } : { amount: value }); await setOnceAmount(series.id, expected.date, null); }
+    buzz.ok();
+    sparksAt(btn, isSaveSeries ? SAVE_LOOK.color : "var(--au-c3)", 16);
+    await s.close(true);
+    ctx.refresh({ refs: true, flash: true });
+    if (one) toast(`${expected.payee || "It"} on ${shortDate(expected.date)}: ${money(Math.abs(value))}, just this ${per === "month" ? "month" : "once"}`);
+    return true;
+  }
   // A save: amount 0, `saved` set, so the balance stays the same. "Every month" also adds a repeating save from next month.
   async function addSave(btn) {
     const saved = st.saveDir === "out" ? -cents() : cents();
     const payee = st.payee.trim();
+    if (await keepExpected(saved, btn)) return;
     let recurringId = txn?.recurringId ?? expected?.recurringId;
-    if (expected) await skipOccurrence(expected.recurringId, expected.date);
+    if (expected) { await skipOccurrence(expected.recurringId, expected.date); await setOnceAmount(expected.recurringId, expected.date, null); }
+    if (scopeAll()) await db.recurring.update(series.id, { saved });   // "Every month": the repeating save's new amount
     if (!txn && !expected && st.saveRepeat) {
       recurringId = await db.recurring.add({ payee: payee || SAVE_LOOK.name, kind: "save", amount: 0, saved, categoryId: null, accountId: st.accountId,
         every: "month", next: addPeriod(st.date, "month"), active: 1 });
