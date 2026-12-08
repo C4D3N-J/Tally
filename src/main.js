@@ -12,6 +12,7 @@ import { startSky } from "./sky.js";
 import { upgrade } from "./pickers.js";
 import { watchForBackup, driveStatus, driveCatchUp } from "./drive.js";
 import { termsAccepted, requireTerms } from "./terms.js";
+import { initLock, lockAtStart, unlocked } from "./lock.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -177,6 +178,7 @@ async function boot() {
     ctx.refs = await loadRefs();
     posted = await postDueRecurring();
     watchForBackup();
+    await initLock();
     shell();
     current = location.hash.slice(2) || "home";
   })();
@@ -184,9 +186,11 @@ async function boot() {
     mode: introMode(early.intro, early.motion),
     // never leave anyone stuck on the intro: a start-up error still opens the iris, onto the error message
     beforeReveal: async () => {
-      try { await prep; await show(current, "none"); } catch (err) { fatal(err); }
+      // the lock screen goes up before the page is revealed, so nothing shows until it's you
+      try { await prep; await lockAtStart(); await show(current, "none"); } catch (err) { fatal(err); }
     },
   });
+  await unlocked();   // fingerprint lock: ask now the intro has finished, and wait until it's you
   window.addEventListener("hashchange", onHash);
   window.addEventListener("resize", () => moveBlob(current.split("/")[0]));
   if (!termsAccepted()) {

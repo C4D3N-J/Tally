@@ -2,11 +2,12 @@ import { Capacitor } from "@capacitor/core";
 import { db, SAVE_LOOK, setSetting, exportAll, importAll, wipeAll, ensureSeeded, PALETTE, loadDemo } from "../db.js";
 import { esc, money, CURRENCIES, getCurrency, today, shortDate, currencySymbol } from "../fmt.js";
 import { icon, actions, sheet, toast, confirmSheet } from "../ui.js";
-import { buzz, sparksAt, confetti, pop } from "../fx.js";
+import { buzz, sparksAt, confetti, pop, wobble } from "../fx.js";
 import { swatches, emojiPicker, wirePickers, editCategory } from "./category.js";
 import { pickSheet } from "../pickers.js";
 import { TERMS_URL, PRIVACY_URL } from "../terms.js";
 import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow, driveAllowBackground } from "../drive.js";
+import { lockSupported, lockStatus, lockPref, setLockPref, verify, expectAway } from "../lock.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -56,6 +57,10 @@ export async function render(view, ctx, sub) {
     <button class="set-row" data-act="go" data-to="settings/recurring"><span>${icon("repeat")}<b>Repeating</b></span><small>${nRec} ${icon("right")}</small></button>
   </section>
 
+  <div class="sec-head"><h2>Privacy</h2></div>
+  <section class="card settings-list rise" style="--i:3" data-lock>${lockSupported ? `<div class="set-row"><span>${icon("finger")}<b>Fingerprint lock</b></span><small>Checking…</small></div>` : `
+    <div class="set-row off"><span>${icon("finger")}<b>Fingerprint lock</b></span><small>In the phone app</small></div>`}</section>
+
   <div class="sec-head"><h2>Google Drive backup</h2></div>
   <section class="card settings-list drive-card rise" style="--i:3" data-drive>${driveAvailable ? `<div class="set-row"><span>${icon("cloud")}<b>Checking…</b></span></div>` : `
     <div class="set-row off"><span>${icon("cloud")}<b>Google Drive backup</b></span><small>In the phone app</small></div>`}</section>
@@ -78,6 +83,7 @@ export async function render(view, ctx, sub) {
   <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}<br>
     Free for personal use · provided as is, use at your own risk</p>`;
   if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
+  if (lockSupported) lockCard(view.querySelector("[data-lock]"));
 
   actions(view, {
     back: () => history.back(),
@@ -151,6 +157,7 @@ export async function saveFile(name, text, mime) {
     const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
     const { Share } = await import("@capacitor/share");
     const res = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+    expectAway();   // the share sheet takes Tally to the background: don't lock on the way back
     await Share.share({ title: name, files: [res.uri], dialogTitle: "Save your Tally backup" }).catch(() => {});
   } else {
     const a = document.createElement("a");
@@ -298,6 +305,47 @@ function when(ms) {
   const d = new Date(ms), t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5);
   return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : days === -1 ? `Tomorrow ${t}` : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t}`;
+}
+
+// Fingerprint lock: a switch (it asks for your fingerprint before it turns on), and how soon it locks again once
+// Tally is in the background. Off, with the reason, when the phone has no fingerprint or screen lock set up.
+const LOCK_AFTER = [[0, "Now"], [60, "1 min"], [300, "5 min"]];
+async function lockCard(el) {
+  const st = await lockStatus().catch(() => ({ available: false, reason: "Not available" }));
+  const paint = () => {
+    const p = lockPref();
+    if (!st.available && !p.on) {
+      el.innerHTML = `<div class="set-row off"><span>${icon("finger")}<span class="stack"><b>Fingerprint lock</b><small>${esc(st.reason || "Not available on this phone")}</small></span></span></div>`;
+      return;
+    }
+    el.innerHTML = `<label class="set-row"><span>${icon("finger")}<span class="stack"><b>Fingerprint lock</b><small>${st.fingerprint ? "Your fingerprint opens Tally" : "Your screen lock opens Tally"}, or your phone's PIN</small></span></span>
+        <span class="switch"><input type="checkbox" data-lock-toggle ${p.on ? "checked" : ""}><i></i></span></label>
+      ${p.on ? `<div class="set-row"><span>${icon("repeat")}<b>Relock</b></span>
+        <div class="seg seg-sm seg-lock" data-on="${p.after}"><i class="seg-blob"></i>${LOCK_AFTER.map(([v, l]) => `<button type="button" data-after="${v}">${l}</button>`).join("")}</div></div>` : ""}`;
+  };
+  paint();
+  el.addEventListener("change", async (e) => {
+    const box = e.target.closest("[data-lock-toggle]");
+    if (!box) return;
+    if (box.checked) {
+      // make sure it works (and that it's you) before it can lock you out
+      const r = await verify("Confirm it's you to turn on the lock");
+      if (!r.ok) { box.checked = false; if (r.code !== "cancel") toast(r.message || "That didn't work"); return; }
+      await setLockPref({ on: true });
+      buzz.ok(); toast("Tally will ask for your fingerprint");
+    } else {
+      await setLockPref({ on: false });
+      buzz.tap();
+    }
+    paint();
+  });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-after]");
+    if (!b) return;
+    await setLockPref({ after: +b.dataset.after });
+    const seg = el.querySelector(".seg-lock");
+    seg.dataset.on = b.dataset.after; buzz.soft(); wobble(seg.querySelector(".seg-blob"), 0.8, 600);
+  });
 }
 
 async function driveCard(el, ctx) {

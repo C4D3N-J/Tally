@@ -33,6 +33,7 @@ const P = {
   down: '<path d="m6 9 6 6 6-6"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  finger: '<path d="M6.5 5.8A8 8 0 0 1 20 11.5c0 1.6-.2 3.2-.6 4.7"/><path d="M4.3 9.2A8 8 0 0 0 4 11.5c0 2.6-.5 4.2-1 5.4"/><path d="M8.1 19.6c.9-1.7 1.4-4.4 1.4-8.1a2.5 2.5 0 0 1 5 0c0 3.3-.4 6.3-1.3 9"/><path d="M12 11.5c0 3.9-.6 7-1.9 9.6"/><path d="M17 13.6c-.1 2.4-.5 4.6-1.3 6.6"/><path d="M7 11.5a5 5 0 0 1 9.9-1"/>',
 };
 export function icon(name, cls = "") {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ""}</svg>`;

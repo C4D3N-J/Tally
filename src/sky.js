@@ -113,7 +113,7 @@ function loop(now) {
   raf = 0;
   if (document.hidden) return;
   // a full-height sheet is covering the screen: the sky is hidden behind it, so don't spend the GPU on it
-  if (now - last >= 33 && !document.documentElement.classList.contains("sheet-cover")) { last = now; draw(now); }
+  if (now - last >= 33 && !document.documentElement.classList.contains("sheet-cover") && !document.documentElement.classList.contains("locked")) { last = now; draw(now); }
   if (motion() === "full") raf = requestAnimationFrame(loop);
 }
 

@@ -5,6 +5,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { db, exportAll } from "./db.js";
+import { expectAway } from "./lock.js";
 
 const native = Capacitor.isNativePlatform();
 const Plugin = native ? registerPlugin("DriveBackup") : null;
@@ -37,13 +38,15 @@ export const snapshotNow = () => writeSnapshot();
 const off = { available: false };
 const call = (m, args) => (Plugin ? Plugin[m](args || {}) : Promise.resolve(off));
 export const driveStatus = () => call("status");
-export const driveSignIn = () => call("signIn");
+// these can open Google's sign-in / consent screen or the battery prompt: coming back from it doesn't lock Tally
+const away = (m, args) => { expectAway(); return call(m, args); };
+export const driveSignIn = () => away("signIn");
 export const driveSignOut = () => call("signOut");
 export const driveSchedule = (o) => call("setSchedule", o);
-export const driveBackupNow = async () => { await writeSnapshot(); return call("backupNow"); };
-export const driveList = () => call("listBackups");
-export const driveDownload = (id) => call("download", { id });
-export const driveAllowBackground = () => call("allowBackground");
+export const driveBackupNow = async () => { await writeSnapshot(); return away("backupNow"); };
+export const driveList = () => away("listBackups");
+export const driveDownload = (id) => away("download", { id });
+export const driveAllowBackground = () => away("allowBackground");
 
 /**
  * Catch up on a missed daily backup. Android (Samsung especially) can hold the daily job back for a long time while

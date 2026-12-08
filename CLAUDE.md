@@ -19,7 +19,8 @@ release (`v0.1.<run>`). The owner installs it over the top, which keeps the data
   - The only exception is the system file chooser for importing a CSV or restoring a backup (`<input type="file">`,
     kept hidden behind a themed row). Android has no other way to open a file.
   - Likewise Android's own prompts that only the system can show: Google's sign-in / consent screens for Drive
-    backup, and the "let Tally run in the background" battery prompt (Settings > Google Drive backup).
+    backup, the "let Tally run in the background" battery prompt (Settings > Google Drive backup), and the
+    fingerprint / PIN prompt for the fingerprint lock (`src/lock.js`; the lock screen around it is themed).
 - **Windows (sheets) fit the screen and never scroll sideways** unless there's truly no other way. Chip rows and
   category tiles wrap onto new lines inside sheets.
 - **The page stays visible behind a window that doesn't fill the screen.** Only a sheet that's fully covered by

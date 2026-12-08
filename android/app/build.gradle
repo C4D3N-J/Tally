@@ -57,6 +57,8 @@ dependencies {
     // Google Drive backups: Google sign-in / Drive access, and the daily background job
     implementation "com.google.android.gms:play-services-auth:21.2.0"
     implementation "androidx.work:work-runtime:2.10.0"
+    // Fingerprint unlock (BiometricPlugin)
+    implementation "androidx.biometric:biometric:1.1.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

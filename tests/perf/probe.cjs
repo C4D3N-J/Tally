@@ -57,6 +57,13 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await p.goto(URL + "#/home"); await p.reload(); await p.waitForTimeout(2500);
   fails += await measure("terms window", WINDOW);
   await p.tap("[data-agree]");
+  // the fingerprint lock screen (phone app only: a stand-in for the Android side is loaded first), as it goes up when
+  // Tally leaves the screen
+  await p.addInitScript({ path: require("path").join(__dirname, "fakebridge.js") });
+  await p.goto(URL + "#/settings"); await p.reload(); await p.waitForTimeout(2500);
+  await p.locator("[data-lock] .switch").tap(); await p.waitForTimeout(2000);
+  await p.evaluate(() => window.__fire("pause"));
+  fails += await measure("lock screen", WINDOW);
   console.log(errs.length ? "page errors: " + errs.join(" | ") : "no page errors");
   await b.close();
   if (errs.length) fails++;
