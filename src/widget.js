@@ -27,7 +27,8 @@ export async function widgetData() {
   const items = [...expected, ...later.filter((x) => live.has(x.accountId))]
     .filter((x) => x.amount || x.saved)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((x) => ({ n: name(x), d: x.date, a: x.saved ? 0 : x.amount, ...(x.saved ? { s: true, v: x.saved } : {}) }));
+    // i: what the row opens (src/main.js openItem): "p…" an expected repeating one, or a transaction's id
+    .map((x) => ({ i: String(x.id), n: name(x), d: x.date, a: x.saved ? 0 : x.amount, ...(x.saved ? { s: true, v: x.saved } : {}) }));
   return { asOf: t, balance: bal.total, items, hidden: !show, theme: themeColors(), ...moneyLayout() };
 }
 

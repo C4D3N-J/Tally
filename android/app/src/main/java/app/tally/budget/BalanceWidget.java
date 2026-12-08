@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -121,6 +122,13 @@ public class BalanceWidget extends AppWidgetProvider {
             long amt = it.optLong("a", 0);
             boolean save = it.optBoolean("s", false);
             v.setViewVisibility(ROWS[i], View.VISIBLE);
+            // tap a row: open that payment in Tally (src/main.js handles app.tally.budget://item/<id>)
+            String itemId = it.optString("i", "");
+            if (!itemId.isEmpty()) {
+                Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://item/" + Uri.encode(itemId)), c, MainActivity.class)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                v.setOnClickPendingIntent(ROWS[i], PendingIntent.getActivity(c, 100 + i, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            }
             v.setTextViewText(NAMES[i], it.optString("n", ""));
             v.setTextViewText(WHENS[i], when(it.optString("d"), today));
             v.setTextViewText(AMTS[i], save ? "🐷 " + f.money(it.optLong("v", 0), false) : f.money(amt, true));

@@ -2,8 +2,8 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { App } from "@capacitor/app";
-import { db, ensureSeeded, loadRefs, getSetting, postDueRecurring, MONTHS_AHEAD } from "./db.js";
-import { setCurrency, guessCurrency, thisMonth, shiftMonth } from "./fmt.js";
+import { db, ensureSeeded, loadRefs, getSetting, postDueRecurring, expectedBetween, MONTHS_AHEAD } from "./db.js";
+import { setCurrency, guessCurrency, thisMonth, shiftMonth, today, iso } from "./fmt.js";
 import { icon, closeTop, toast } from "./ui.js";
 import { swapViews, setHaptics, buzz, sparksAt, live, wobble } from "./fx.js";
 import { openEntry } from "./views/entry.js";
@@ -160,6 +160,32 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
   if (keepScroll) scrollTo(0, y);
 }
 
+// A payment tapped on the home-screen widget (app.tally.budget://item/<id>): Activity at its month, with it open,
+// as if you'd tapped it there. id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
+async function openItem(url) {
+  const m = /\/\/item\/(.+)$/.exec(url || "");
+  if (!m) return;
+  const id = decodeURIComponent(m[1]);
+  while (closeTop()) { /* close any open windows first */ }
+  let expected = null, txn = null;
+  if (id.startsWith("p")) {
+    const until = new Date(); until.setDate(until.getDate() + 75);
+    expected = (await expectedBetween(today(), iso(until))).find((x) => x.id === id) || null;
+    // it's gone through since the widget last updated: open what was added for it
+    const [, rid, orig] = /^p(\d+)-(.+)$/.exec(id) || [];
+    if (!expected && rid) txn = (await db.txns.where("date").equals(orig).filter((t) => t.recurringId === +rid).first()) || null;
+  } else txn = (await db.txns.get(+id)) || null;
+  const item = expected || txn;
+  if (!item) { ctx.go("activity"); toast("That one has gone through or changed since"); return; }
+  ctx.month = item.date.slice(0, 7);
+  if (current === "activity") await show("activity", "same");
+  else { location.hash = "#/activity"; await new Promise((r) => setTimeout(r, 0)); }
+  await showing;
+  const from = document.querySelector(`.row[data-id="${CSS.escape(String(item.id))}"]`);
+  from?.scrollIntoView({ block: "center" });
+  openEntry(ctx, expected ? { expected, from } : { txn, from });
+}
+
 function onHash() {
   const next = location.hash.slice(2) || "home";
   const a = ORDER.indexOf(current.split("/")[0]), b = ORDER.indexOf(next.split("/")[0]);
@@ -216,6 +242,9 @@ async function boot() {
   if (Capacitor.isNativePlatform()) App.addListener("resume", () => setTimeout(catchUp, 1500));
 
   if (Capacitor.isNativePlatform()) {
+    // a row tapped on the home-screen widget: while Tally is open, or the tap that started it
+    App.addListener("appUrlOpen", (e) => openItem(e.url));
+    App.getLaunchUrl().then((l) => l?.url && openItem(l.url)).catch(() => {});
     App.addListener("backButton", () => {
       if (document.querySelector("#splash")) return;
       if (closeTop()) return;
