@@ -61,13 +61,14 @@ export async function initLock() {
   });
 }
 
-/** At start-up, before the first page shows: put the lock screen up if the lock is on (it asks once unlocked() is
- *  called, after the intro). */
+/** At start-up, before the intro: put the lock screen up if the lock is on. Returns true if it did (then call
+ *  unlocked(), which asks and waits until it's you). */
 export async function lockAtStart() {
-  if (!Bio || !pref.on) return;
+  if (!Bio || !pref.on) return false;
   const st = await lockStatus().catch(() => null);
-  if (!st?.available) return;   // the phone's lock was removed: never leave anyone locked out of their own data
+  if (!st?.available) return false;   // the phone's lock was removed: never leave anyone locked out of their own data
   mount(); locked = true;
+  return true;
 }
 /** Ask now if the lock screen is up, and resolve once it's down. */
 export function unlocked() {
