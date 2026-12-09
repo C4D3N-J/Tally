@@ -39,8 +39,16 @@ import java.util.Locale;
  * It wears the app's theme: the app sends the theme's colours, and the card is painted here as a bitmap (the theme's
  * background, see-through, with a faint wash of its two accent colours, like the app's sky). Until the app has sent
  * them, it follows the phone's light / dark mode.
+ * Three sizes, each its own widget in the picker: this one (4 x 2, resizable), BalanceStripWidget (2 x 1: the balance
+ * and a +) and QuickAddWidget (1 x 1: just the +). Each layout has only some of the views, and RemoteViews fails the
+ * whole widget if it's asked to change one that isn't there, so fill() only touches the ones its size has.
  */
 public class BalanceWidget extends AppWidgetProvider {
+    static final int FULL = 0, STRIP = 1, ADD = 2;
+    private static final int[] LAYOUTS = { R.layout.widget_balance, R.layout.widget_strip, R.layout.widget_quick };
+    /** Which size this provider draws. */
+    int kind() { return FULL; }
+
     static final String PREFS = "tally_widget";
     private static final int[] ROWS = { R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5 };
     private static final int[] NAMES = { R.id.row0_name, R.id.row1_name, R.id.row2_name, R.id.row3_name, R.id.row4_name, R.id.row5_name };
@@ -49,35 +57,40 @@ public class BalanceWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
-        for (int id : ids) draw(c, m, id);
+        for (int id : ids) draw(c, m, id, kind());
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) {
-        draw(c, m, id);   // resized: more or fewer rows
+        draw(c, m, id, kind());   // resized: more or fewer rows
     }
 
     /** Redraw every Tally widget on the home screen (after the app sends new numbers). */
     static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, BalanceWidget.class))) draw(c, m, id);
+        Class<?>[] all = { BalanceWidget.class, BalanceStripWidget.class, QuickAddWidget.class };
+        int[] kinds = { FULL, STRIP, ADD };
+        for (int k = 0; k < all.length; k++)
+            for (int id : m.getAppWidgetIds(new ComponentName(c, all[k]))) draw(c, m, id, kinds[k]);
     }
 
-    private static void draw(Context c, AppWidgetManager m, int id) {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_balance);
+    private static void draw(Context c, AppWidgetManager m, int id, int kind) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), LAYOUTS[kind]);
         // tap: open Tally
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        // tap the balance: Home (src/main.js openLink handles app.tally.budget://home)
-        Intent home = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://home"), c, MainActivity.class)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        v.setOnClickPendingIntent(R.id.widget_head, PendingIntent.getActivity(c, 1, home, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (kind != ADD) {
+            // tap the balance: Home (src/main.js openLink handles app.tally.budget://home)
+            Intent home = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://home"), c, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            v.setOnClickPendingIntent(R.id.widget_head, PendingIntent.getActivity(c, 1, home, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        }
         // the +: Tally's add window (app.tally.budget://add)
         Intent add = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://add"), c, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(c, 2, add, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Bundle o = m.getAppWidgetOptions(id);
-        try { fill(c, v, rowsFor(o), o); } catch (Exception e) { /* keeps "Open Tally" */ }
+        try { fill(c, v, kind, kind == FULL ? rowsFor(o) : 0, o); } catch (Exception e) { /* keeps "Open Tally" */ }
         m.updateAppWidget(id, v);
     }
 
@@ -88,7 +101,7 @@ public class BalanceWidget extends AppWidgetProvider {
         return Math.max(1, Math.min(ROWS.length, (h - 104) / 24));
     }
 
-    private static void fill(Context c, RemoteViews v, int rows, Bundle o) throws Exception {
+    private static void fill(Context c, RemoteViews v, int kind, int rows, Bundle o) throws Exception {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String raw = p.getString("data", null);
         if (raw == null) return;
@@ -111,17 +124,20 @@ public class BalanceWidget extends AppWidgetProvider {
         }
         Fmt f = new Fmt(d);
         Theme t = new Theme(c, d.optJSONObject("theme"));
-        t.paint(c, v, o);
+        t.paint(c, v, o, kind);
+        if (kind == ADD) return;
 
         if (d.optBoolean("hidden", false)) {
             v.setTextViewText(R.id.balance, "Locked");
             v.setTextColor(R.id.balance, t.ink);
+            if (kind == STRIP) return;
             v.setTextViewText(R.id.summary, "Open Tally to see your balance");
             for (int r : ROWS) v.setViewVisibility(r, View.GONE);
             return;
         }
         v.setTextViewText(R.id.balance, f.money(balance, false));
         v.setTextColor(R.id.balance, balance < 0 ? t.neg : t.ink);
+        if (kind == STRIP) return;
         v.setTextViewText(R.id.summary, in == 0 && out == 0 ? "Nothing coming up in the next 30 days"
             : "Next 30 days: " + f.money(in, true) + " in · " + f.money(-out, true) + " out");
         for (int i = 0; i < ROWS.length; i++) {
@@ -166,23 +182,29 @@ public class BalanceWidget extends AppWidgetProvider {
             try { if (t != null && t.has(k)) return Color.parseColor(t.getString(k)); } catch (Exception e) { /* fall back */ }
             return ContextCompat.getColor(c, fallback);
         }
-        void paint(Context c, RemoteViews v, Bundle o) {
-            v.setTextColor(R.id.label_balance, ink3);
-            v.setTextColor(R.id.label_brand, accent);
-            v.setTextColor(R.id.summary, ink3);
-            if (!sent) return;   // keeps the plain card from the layout
+        void paint(Context c, RemoteViews v, Bundle o, int kind) {
             float dp = c.getResources().getDisplayMetrics().density;
+            if (kind == ADD) {   // just the +, a little bigger
+                if (sent) v.setImageViewBitmap(R.id.widget_add, addButton(Math.min(dp, 2f) * 52 / 36));
+                return;
+            }
+            v.setTextColor(R.id.label_balance, ink3);
+            if (kind == FULL) {
+                v.setTextColor(R.id.label_brand, accent);
+                v.setTextColor(R.id.summary, ink3);
+            }
+            if (!sent) return;   // keeps the plain card from the layout
             int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
             int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
             if (wDp <= 0) wDp = 320;
-            if (hDp <= 0) hDp = 180;
+            if (hDp <= 0) hDp = kind == STRIP ? 60 : 180;
             // drawn at up to 2x: sharp enough for the corners, small enough to send to the home screen
             float s = Math.min(dp, 2f);
             int w = Math.round(wDp * s), h = Math.round(hDp * s);
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(b);
             RectF r = new RectF(0, 0, w, h);
-            float rad = 26 * s;
+            float rad = (kind == STRIP ? 22 : 26) * s;
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(withAlpha(bg, light ? 0xE6 : 0xD0));
             cv.drawRoundRect(r, rad, rad, p);

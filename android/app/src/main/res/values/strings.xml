@@ -5,6 +5,8 @@
     <string name="package_name">app.tally.budget</string>
     <string name="custom_url_scheme">app.tally.budget</string>
     <string name="widget_description">Your balance and what\'s coming in and going out</string>
+    <string name="widget_strip_description">Your balance, and a + to add a transaction</string>
+    <string name="widget_quick_description">Add a transaction in one tap</string>
     <!-- app-icon shortcuts -->
     <string name="sc_add">Add expense</string>
     <string name="sc_add_long">Add an expense</string>
