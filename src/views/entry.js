@@ -15,7 +15,8 @@ import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 // Changing the amount of a repeating payment (an expected one, or one already added) asks "Just this month" or "Every
 // month". Just this month leaves the schedule's amount alone; for an expected one it stays expected, with its own
 // amount for that date (recurring.once), until it's added on the day.
-export async function openEntry(ctx, { txn = null, from = null, kind = "expense", expected = null, goalId = null } = {}) {
+// draft: a new one filled in from somewhere else (a bank alert): { kind, amount (cents), payee, date, categoryId }
+export async function openEntry(ctx, { txn = null, from = null, kind = "expense", expected = null, goalId = null, draft = null } = {}) {
   const pre = txn || expected;
   const { refs } = ctx;
   const rules = await db.rules.toArray();
@@ -34,6 +35,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     note: txn?.note || "",
     picked: !!pre,
   };
+  if (draft && !pre) Object.assign(st, { kind: draft.kind, expr: fromCents(draft.amount), payee: draft.payee || "", date: draft.date || today(),
+    categoryId: draft.categoryId ?? null, picked: !!draft.categoryId });
   // savings goals: a save can count towards one (an expected repeating save starts with the one its schedule has)
   const goals = await db.goals.orderBy("order").toArray();
 

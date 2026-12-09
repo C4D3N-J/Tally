@@ -195,6 +195,17 @@ async function openLink(url) {
     document.querySelector('#view [data-act="testNew"]')?.click();
     return;
   }
+  // a bank alert ("Add to Tally?" notification): the add window, filled in from it
+  const bank = /^app\.tally\.budget:\/\/bank\/(.+)$/.exec(url || "");
+  if (bank) {
+    while (closeTop()) { /* close any open windows first */ }
+    const { pendingAlerts } = await import("./bank.js");
+    const a = (await pendingAlerts(ctx.refs)).find((x) => x.id === decodeURIComponent(bank[1]));
+    if (!a) { await goTo("home"); toast("That alert's been added or dismissed already"); return; }
+    await goTo("home");
+    (await import("./views/bankinbox.js")).addFromAlert(ctx, a, document.querySelector(`[data-alert="${CSS.escape(a.id)}"]`));
+    return;
+  }
   const m = /\/\/item\/(.+)$/.exec(url || "");
   if (!m) return;
   const id = decodeURIComponent(m[1]);
@@ -283,6 +294,11 @@ async function boot() {
       else App.minimizeApp();
     });
     App.addListener("resume", async () => {
+      // new bank alerts while Tally was away: Home shows them
+      if (current === "home" && !document.querySelector(".scrim")) {
+        const { bankSupported, pendingAlerts } = await import("./bank.js");
+        if (bankSupported) { const n = (await pendingAlerts(ctx.refs)).length; if (n !== document.querySelectorAll("[data-alert]").length) ctx.refresh(); }
+      }
       const n = await postDueRecurring();
       if (ctx.month !== thisMonth() && current === "home") ctx.month = thisMonth();
       if (n) { toast(`Added ${n} repeating item${n === 1 ? "" : "s"} that came due`); ctx.refresh(); }

@@ -7,10 +7,12 @@ import { txnRow, swipeRows, txnLook } from "./rows.js";
 import { openEntry } from "./entry.js";
 import { deleteWithUndo } from "./activity.js";
 import { wrappedToOffer } from "./wrapped.js";
+import { bankSupported } from "../bank.js";
 
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const [sum, bal, next, count, plan, cash, wrapKey] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories), cashTimelineData(), wrappedToOffer()]);
+  const [sum, bal, next, count, plan, cash, wrapKey, inbox] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories), cashTimelineData(), wrappedToOffer(),
+    bankSupported ? import("./bankinbox.js").then((m) => m.bankInbox(refs)) : null]);
   const budgeted = refs.categories.filter((c) => c.kind === "expense" && c.budget > 0);
   // the plan: budgets (any day in the month) + recurring payments (set dates), and what's gone from those so far
   const budgetTotal = plan.total;
@@ -55,6 +57,8 @@ export async function render(view, ctx) {
     <span class="month-name">${esc(monthName(month))}</span>
     <button class="icon-btn sm" data-act="next" aria-label="Next month" ${month >= ctx.lastMonth ? "disabled" : ""}>${icon("right")}</button>
   </div>
+
+  ${inbox?.html || ""}
 
   ${count === 0 && !next.length && !bal.accounts.some((a) => a.opening) ? emptyState() : `
   <section class="card hero tilt rim mood-${mood} rise" style="--i:0">
@@ -145,6 +149,7 @@ export async function render(view, ctx) {
       confetti();
     },
   });
+  if (inbox?.list.length) (await import("./bankinbox.js")).wireInbox(view, ctx, inbox.list);
   const rows = view.querySelector(".rows");
   if (rows) swipeRows(rows, (id, w) => deleteWithUndo(ctx, +id, w));
 }

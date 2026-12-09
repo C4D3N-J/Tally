@@ -65,6 +65,18 @@
                 android:resource="@xml/quick_widget_info" />
         </receiver>
 
+        <!-- Bank alerts: Android only runs this once you switch Tally on under Notification access, and it only looks
+             at the apps you pick in Tally (BankAlertListener) -->
+        <service
+            android:name=".BankAlertListener"
+            android:label="Tally bank alerts"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -75,6 +87,14 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <!-- Bank alerts: to list the apps you can open, so you can pick your bank's -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <!-- Permissions -->
 

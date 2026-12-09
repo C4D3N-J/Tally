@@ -10,6 +10,7 @@ import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, 
 import { lockSupported, lockStatus, lockPref, setLockPref, verify, expectAway } from "../lock.js";
 import { remindSupported, remindPref, setRemindPref, allowNotifications } from "../remind.js";
 import { amountSheet } from "../amountpad.js";
+import { bankSupported, bankStatus, bankApps, setBankApps, setBankNudge, openNotificationAccess, openAppInfo, looksLikeBank } from "../bank.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -67,6 +68,10 @@ export async function render(view, ctx, sub) {
   <section class="card settings-list rise" style="--i:3" data-remind>${remindSupported ? `<div class="set-row"><span>${icon("bell")}<b>Reminders</b></span><small>Checking…</small></div>` : `
     <div class="set-row off"><span>${icon("bell")}<b>Reminders</b></span><small>In the phone app</small></div>`}</section>
 
+  <div class="sec-head"><h2>Bank alerts</h2></div>
+  <section class="card settings-list rise" style="--i:3" data-bank>${bankSupported ? `<div class="set-row"><span>${icon("bell")}<b>Bank alerts</b></span><small>Checking…</small></div>` : `
+    <div class="set-row off"><span>${icon("bell")}<b>Bank alerts</b></span><small>In the phone app</small></div>`}</section>
+
   <div class="sec-head"><h2>Google Drive backup</h2></div>
   <section class="card settings-list drive-card rise" style="--i:3" data-drive>${driveAvailable ? `<div class="set-row"><span>${icon("cloud")}<b>Checking…</b></span></div>` : `
     <div class="set-row off"><span>${icon("cloud")}<b>Google Drive backup</b></span><small>In the phone app</small></div>`}</section>
@@ -90,6 +95,7 @@ export async function render(view, ctx, sub) {
     Free for personal use · provided as is, use at your own risk</p>`;
   if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
   if (remindSupported) remindCard(view.querySelector("[data-remind]"));
+  if (bankSupported) bankCard(view.querySelector("[data-bank]"));
   if (lockSupported) lockCard(view.querySelector("[data-lock]"), await getSetting("widgetAmounts", true));
 
   actions(view, {
@@ -350,6 +356,112 @@ async function remindCard(el) {
       if (c != null) { p = await setRemindPref({ line: c }); buzz.ok(); paint(); }
     }
   });
+}
+
+// Bank alerts: off until set up. Set up, it shows whether Android's Notification access is on for Tally, which apps
+// it listens to, and the "Add to Tally?" nudge; Turn off forgets the apps and any alerts kept.
+async function bankCard(el) {
+  let st = await bankStatus();
+  let names = {};
+  const paint = () => {
+    if (!st.apps.length) {
+      el.innerHTML = `<button class="set-row" data-bank-act="setup"><span>${icon("bell")}<span class="stack"><b>Add from your bank's alerts</b><small>Off. Tally offers to add what your bank's app tells you, for you to check</small></span></span><small>Set up ${icon("right")}</small></button>`;
+      return;
+    }
+    const list = st.apps.map((a) => names[a] || a.split(".").slice(-2)[0]).join(", ");
+    el.innerHTML = `<button class="set-row" data-bank-act="access"><span>${icon("check")}<span class="stack"><b>Notification access</b><small>${st.access ? "On: Tally gets your bank's alerts" : "Off: tap to switch Tally on in Android's settings"}</small></span></span><small class="${st.access ? "pos" : "neg"}">${st.access ? "On" : "Off"} ${icon("right")}</small></button>
+      <button class="set-row" data-bank-act="apps"><span>${icon("phone")}<span class="stack"><b>Listening to</b><small>${esc(list)}</small></span></span><small>${icon("right")}</small></button>
+      <label class="set-row"><span>${icon("bell")}<span class="stack"><b>Nudge me</b><small>An "Add to Tally?" notification for each alert</small></span></span>
+        <span class="switch"><input type="checkbox" data-bank-nudge ${st.nudge ? "checked" : ""}><i></i></span></label>
+      <button class="set-row danger" data-bank-act="off"><span>${icon("x")}<b>Turn off bank alerts</b></span></button>`;
+  };
+  const refresh = async () => {
+    st = await bankStatus();
+    if (st.apps.length && st.apps.some((a) => !names[a])) names = Object.fromEntries((await bankApps()).map((a) => [a.id, a.name]));
+    paint();
+  };
+  await refresh();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && el.isConnected) refresh(); });   // back from Android's settings
+  el.addEventListener("change", async (e) => {
+    if (!e.target.matches("[data-bank-nudge]")) return;
+    if (e.target.checked && !(await allowNotifications())) { e.target.checked = false; toast("Allow notifications for Tally in your phone's settings first", { tone: "bad" }); return; }
+    await setBankNudge(e.target.checked); buzz.tap();
+  });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-bank-act]");
+    if (!b) return;
+    const act = b.dataset.bankAct;
+    if (act === "setup") { if (await bankSetup(b)) await refresh(); }
+    if (act === "access") openNotificationAccess();
+    if (act === "apps") { const apps = await pickBankApps(st.apps, b); if (apps?.length) { await setBankApps(apps); buzz.ok(); await refresh(); } }
+    if (act === "off") {
+      const ok = await confirmSheet({ title: "Turn off bank alerts?", body: "Tally stops looking at your bank's notifications and forgets any it kept. To take away its access completely, switch Tally off under Notification access too.", yes: "Turn off", danger: true, from: b });
+      if (!ok) return;
+      await setBankApps([]); buzz.tap(); await refresh();
+      if (st.access) openNotificationAccess();
+    }
+  });
+}
+
+/** Pick the apps to listen to (your bank's): banks and payment apps first. Resolves the list, or null if closed. */
+async function pickBankApps(current, from) {
+  const all = await bankApps();
+  const chosen = new Set(current);
+  const sug = all.filter(looksLikeBank), rest = all.filter((a) => !looksLikeBank(a));
+  const row = (a) => `<button type="button" class="chip ${chosen.has(a.id) ? "on" : ""}" data-app="${esc(a.id)}">${esc(a.name)}</button>`;
+  const s = sheet(`
+    <p class="fine" style="margin:0 0 10px">Tally only looks at notifications from the apps you pick here. It ignores every other app.</p>
+    <label class="field">${icon("search")}<input class="no-jelly" type="search" data-app-q placeholder="Search your apps" autocomplete="off"></label>
+    ${sug.length ? `<small class="eyebrow goal-eyebrow">Suggested</small><div class="save-chips" data-app-list>${sug.map(row).join("")}</div>` : ""}
+    <small class="eyebrow goal-eyebrow">All apps</small><div class="save-chips" data-app-list>${rest.map(row).join("")}</div>
+    <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-done>Done</button></div>`, { from, title: "Your bank's app", tall: true });
+  s.el.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-app]");
+    if (c) { chosen.has(c.dataset.app) ? chosen.delete(c.dataset.app) : chosen.add(c.dataset.app); c.classList.toggle("on"); buzz.soft(); pop(c); }
+    if (e.target.closest("[data-done]")) s.close([...chosen]);
+  });
+  s.el.querySelector("[data-app-q]").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    s.el.querySelectorAll("[data-app]").forEach((c) => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); });
+  });
+  return s.done.then((r) => (Array.isArray(r) ? r : null));
+}
+
+/** First-time set-up: what it does and doesn't do, pick the apps, then Android's Notification access. */
+async function bankSetup(from) {
+  const s = sheet(`
+    <ul class="bank-safe">
+      <li>${icon("check")}<span><b>It only reads notifications.</b> It never talks to your bank or its app, never sees a password, and can't move money.</span></li>
+      <li>${icon("check")}<span><b>Only the apps you pick.</b> Everything else is ignored and never kept.</span></li>
+      <li>${icon("check")}<span><b>Nothing leaves your phone.</b> The alerts stay in Tally, the last 50 at most, until you add or dismiss them.</span></li>
+      <li>${icon("check")}<span><b>You add each one yourself.</b> Tally fills in the amount and the place; nothing is added until you tap Add.</span></li>
+    </ul>
+    <h3 class="bank-step">1. Pick your bank's app</h3>
+    <button class="set-row goal-field" data-step="apps"><span>${icon("phone")}<b data-apps-label>Choose apps</b></span><small>${icon("right")}</small></button>
+    <h3 class="bank-step">2. Let Tally see their notifications</h3>
+    <button class="set-row goal-field" data-step="access"><span>${icon("bell")}<b>Open Notification access</b></span><small>${icon("right")}</small></button>
+    <p class="fine">Android warns that this lets an app read all notifications: Tally ignores every app you didn't pick. If it says the setting is <b>restricted</b>, open Tally's App info, tap <b>⋮</b> at the top right, choose <b>Allow restricted settings</b>, and try again.</p>
+    <button class="set-row goal-field" data-step="info"><span>${icon("gear")}<b>Open Tally's App info</b></span><small>${icon("right")}</small></button>
+    <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-done>Done</button></div>`, { from, title: "Add from your bank's alerts", tall: true });
+  let apps = [];
+  s.el.addEventListener("click", async (e) => {
+    const step = e.target.closest("[data-step]")?.dataset.step;
+    if (step === "apps") {
+      const r = await pickBankApps(apps, e.target.closest("[data-step]"));
+      if (r) { apps = r; const all = await bankApps(); s.el.querySelector("[data-apps-label]").textContent = apps.length ? all.filter((a) => apps.includes(a.id)).map((a) => a.name).join(", ") : "Choose apps"; }
+    }
+    if (step === "access") { if (!apps.length) { toast("Pick your bank's app first"); return; } await setBankApps(apps); openNotificationAccess(); }
+    if (step === "info") openAppInfo();
+    if (e.target.closest("[data-done]")) {
+      if (!apps.length) { s.close(false); return; }
+      await setBankApps(apps);
+      allowNotifications();   // for the "Add to Tally?" nudges
+      const st = await bankStatus();
+      toast(st.access ? "Bank alerts are on. They'll show on Home" : "Now switch Tally on under Notification access", { tone: st.access ? "" : "bad" });
+      s.close(true);
+    }
+  });
+  return s.done;
 }
 
 // Fingerprint lock: a switch (it asks for your fingerprint before it turns on), and how soon it locks again once

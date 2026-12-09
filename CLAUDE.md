@@ -21,7 +21,8 @@ release (`v0.1.<run>`). The owner installs it over the top, which keeps the data
   - Likewise Android's own prompts that only the system can show: Google's sign-in / consent screens for Drive
     backup, the "let Tally run in the background" battery prompt (Settings > Google Drive backup), the
     fingerprint / PIN prompt for the fingerprint lock (`src/lock.js`; the lock screen around it is themed), and the
-    "allow notifications" prompt when a reminder is turned on (`src/remind.js`).
+    "allow notifications" prompt when a reminder is turned on (`src/remind.js`), and Android's Notification access and
+    App info screens that bank alerts send you to (`src/bank.js`).
 - **Windows (sheets) fit the screen and never scroll sideways** unless there's truly no other way. Chip rows and
   category tiles wrap onto new lines inside sheets.
 - **The page stays visible behind a window that doesn't fill the screen.** Only a sheet that's fully covered by

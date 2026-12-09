@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DriveBackupPlugin.class);   // Google Drive backups (our own plugin, in this package)
         registerPlugin(BiometricPlugin.class);     // fingerprint unlock
         registerPlugin(WidgetPlugin.class);        // the home-screen widget
+        registerPlugin(BankAlertsPlugin.class);    // bank alerts (off until you set them up)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
