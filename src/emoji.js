@@ -1,5 +1,8 @@
 // The icon library for categories and accounts: emoji grouped into sections, each with search words.
 // One line per icon: the emoji, then the words it should be found by (names, synonyms, common budget uses).
+// Icons with no emoji are drawn in src/fonts/tally-icons.ttf (tools/icon-font.py), each on a private-use character
+export const PRINTER_3D = "\uE000";
+
 const RAW = {
   "Money": `
 💰 money bag income salary wages pay cash savings
@@ -387,6 +390,7 @@ const RAW = {
 ⌨️ keyboard
 🖱️ mouse
 🖨️ printer printing
+${PRINTER_3D} 3d printer 3d printing filament resin maker prints model
 📱 phone mobile bill
 ☎️ landline phone
 📞 phone call

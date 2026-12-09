@@ -51,12 +51,15 @@
   color-scheme: light;
 }
 
+/* Category icons that have no emoji (a 3D printer...): a small colour font, used only for its private-use characters */
+@font-face { font-family: "Tally Icons"; src: url("./fonts/tally-icons.ttf") format("truetype"); unicode-range: U+E000-E0FF; font-display: block; }
+
 html { background: var(--bg); -webkit-tap-highlight-color: transparent; overflow-x: clip; }
 /* nothing may make the page wider than the screen, even for a frame: Android rescales the page when it does, which jolts the fixed tab bar */
 body { overflow-x: clip; }
 body {
   margin: 0; min-height: 100dvh; color: var(--ink); background: var(--bg);
-  font-family: "Inter Variable", Inter, system-ui, sans-serif; font-feature-settings: "cv11", "ss01";
+  font-family: "Tally Icons", "Inter Variable", Inter, system-ui, sans-serif; font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; user-select: none; -webkit-user-select: none;
   transition: background-color .5s ease, color .3s ease;
 }
