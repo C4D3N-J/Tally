@@ -52,6 +52,9 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await p.goto(URL + "#/insights/report"); await p.reload(); await p.waitForTimeout(2500);   // reload: closes the add window
   await p.tap(".cr-wi"); fails += await measure("test purchase window", WINDOW);
   for (const k of ["5", "0", "0", "0"]) await p.tap(`.sheet [data-pad-key="${k}"]`); await p.tap("[data-save]"); fails += await measure("report + test purchase");
+  // a new savings goal's window (on Budgets)
+  await p.goto(URL + "#/budgets"); await p.reload(); await p.waitForTimeout(2500);
+  await p.tap('[data-act="addGoal"]'); fails += await measure("savings goal window", WINDOW);
   // Month Wrapped: last month's story, from Insights, a few cards in
   await p.goto(URL + "#/insights"); await p.reload(); await p.waitForTimeout(2500);
   await p.tap('[data-act="prev"]'); await p.waitForTimeout(2000);

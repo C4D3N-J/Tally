@@ -1083,3 +1083,24 @@ a.set-row { color: inherit; text-decoration: none; }
 .wr-emoji { font-size: 64px; line-height: 1; margin-bottom: 12px; display: inline-block; }
 .wr-hint { margin-top: 22px; }
 .wr-done { margin-top: 22px; background: #fff; color: #111827; min-width: 160px; }
+
+/* ---- savings goals (src/views/goals.js) ---- */
+.goal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.goal-card { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; padding: 14px 10px 12px; text-align: center; color: var(--ink); min-width: 0; }
+.goal-card > b { font-size: 14px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; }
+.goal-card .ring-label, .goal-top .ring-label { font-size: 24px; }
+.goal-amt { font-size: 12.5px; color: var(--ink-2); }
+.goal-amt b { color: var(--ink); }
+.goal-card small { font-size: 11.5px; color: var(--ink-3); line-height: 1.25; }
+.goal-card small.pos { color: var(--good); }
+.goal-card small.warn { color: var(--warn); }
+.goal-add { grid-column: 1 / -1; }
+.goal-grid > .goal-add:nth-child(even) { grid-column: auto; }
+.goal-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.goal-top > div { display: flex; flex-direction: column; min-width: 0; }
+.goal-top small { color: var(--ink-3); font-size: 12.5px; }
+.goal-big { font-size: 26px; font-weight: 800; line-height: 1.1; }
+.goal-put { width: 100%; margin-bottom: 14px; }
+.goal-field { width: 100%; margin-top: 8px; border-radius: 14px; background: var(--panel-2); }
+.goal-eyebrow { display: block; margin: 12px 0 6px; }
+.goal-chips { flex-wrap: wrap; }

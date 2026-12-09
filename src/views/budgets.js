@@ -6,13 +6,15 @@ import { padHtml, wirePad } from "../amountpad.js";
 import { icon, actions, sheet, toast } from "../ui.js";
 import { sparksAt, buzz } from "../fx.js";
 import { drawIn } from "../charts.js";
+import { loadGoals, goalsSection, editGoal } from "./goals.js";
+import { openEntry } from "./entry.js";
 
 // Budgets & recurring payments: the month's plan. Budgets are money you expect to spend in a category at some point
 // in the month (Groceries R500). Recurring payments go out on a set date (debit orders, subscriptions). The gauge
 // adds both up: what you've planned to spend this month, and how much of it has gone.
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const [sum, plan, reps] = await Promise.all([monthSummary(month), monthPlan(refs.categories), db.recurring.orderBy("next").toArray()]);
+  const [sum, plan, reps, goals] = await Promise.all([monthSummary(month), monthPlan(refs.categories), db.recurring.orderBy("next").toArray(), loadGoals()]);
   const expense = refs.categories.filter((c) => c.kind === "expense");
   const budgeted = expense.filter((c) => c.budget > 0);
   const repCats = new Set(reps.filter((r) => r.active && r.amount <= 0 && !r.saved).map((r) => r.categoryId));
@@ -63,6 +65,8 @@ export async function render(view, ctx) {
     <button class="card add-plan rise" style="--i:${budgeted.length + 3}" data-act="addRepeat">${icon("plus")}<span>Add a recurring payment</span></button>
   </div>
 
+  ${goalsSection(goals, budgeted.length + 4)}
+
   ${loose.length ? `<div class="sec-head"><h2>No plan yet</h2></div>
   <div class="budget-list">${loose.map((c, i) => card(c, -(sum.byCat[c.id] || 0), pace, budgeted.length + 4 + i)).join("")}</div>` : ""}
   `;
@@ -87,6 +91,8 @@ export async function render(view, ctx) {
       if (id) editBudget(ctx, (await db.categories.get(id)), el);
     },
     addRepeat: (el) => editCategory(ctx, null, el, { kind: "expense", repeat: true }),
+    goal: async (el) => { if (await editGoal(ctx, goals.find((g) => g.id === +el.dataset.id), el, { openEntry })) ctx.refresh(); },
+    addGoal: async (el) => { if (await editGoal(ctx, null, el)) ctx.refresh(); },
     rep: async (el) => {
       const r = reps.find((x) => x.id === +el.dataset.id);
       if (r.fromCategory && refs.cat[r.categoryId]) editCategory(ctx, refs.cat[r.categoryId], el);

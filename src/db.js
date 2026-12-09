@@ -12,6 +12,12 @@ db.version(1).stores({
   rules: "++id, &match",
   kv: "key",
 });
+// 2: savings goals. A save (and a repeating save) can count towards one with `goalId`. Nothing to change in what's
+// there already: saves made before simply aren't towards any goal.
+db.version(2).stores({
+  txns: "++id, date, categoryId, accountId, importHash, recurringId, goalId, [accountId+date]",
+  goals: "++id, order",
+}).upgrade(() => {});
 
 export const PALETTE = ["#3b82f6", "#8b5cf6", "#ec4899", "#f43f5e", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#14b8a6", "#06b6d4", "#0ea5e9", "#6366f1", "#a855f7", "#d946ef", "#64748b"];
 
@@ -171,6 +177,7 @@ export async function saveTxn(t) {
     payee: (t.payee || "").trim(), note: (t.note || "").trim(), importHash: t.importHash || null,
     recurringId: t.recurringId || null, updatedAt: now,
     kind: t.saved ? "save" : null, saved: t.saved ? Math.round(t.saved) : 0,   // a save: amount stays 0
+    goalId: t.saved && t.goalId ? t.goalId : null,   // the savings goal it counts towards
   };
   if (row.kind === "save") { row.amount = 0; row.categoryId = null; }
   if (t.id) { await db.txns.update(t.id, row); return t.id; }
@@ -202,7 +209,7 @@ export async function postDueRecurring() {
       const have = await db.txns.where("date").equals(date).filter((x) => x.recurringId === r.id || (!!r.fromCategory && x.categoryId === r.categoryId)).count();
       if (have) return;
       const own = r.once?.[orig];   // a different amount for this run only
-      await saveTxn({ date, amount: r.saved ? 0 : own ?? (r.amount || 0), saved: r.saved ? own ?? r.saved : 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id });
+      await saveTxn({ date, amount: r.saved ? 0 : own ?? (r.amount || 0), saved: r.saved ? own ?? r.saved : 0, categoryId: r.categoryId, accountId: r.accountId, payee: r.payee, note: "Repeats " + r.every, recurringId: r.id, goalId: r.goalId || null });
       n++;
     };
     // runs moved to a day that has come: add them on that day, and mark them done ("")
@@ -290,13 +297,13 @@ export async function upcoming(limit = 5) {
 // ---- backup -----------------------------------------------------------------------------------------------------
 export async function exportAll() {
   const out = { app: "tally", version: 1, exportedAt: new Date().toISOString() };
-  for (const t of ["accounts", "categories", "txns", "recurring", "rules", "kv"]) out[t] = await db[t].toArray();
+  for (const t of ["accounts", "categories", "txns", "recurring", "rules", "kv", "goals"]) out[t] = await db[t].toArray();
   return out;
 }
 
 export async function importAll(data) {
   if (!data || data.app !== "tally") throw new Error("That file isn't a Tally backup.");
-  const tables = ["accounts", "categories", "txns", "recurring", "rules", "kv"];
+  const tables = ["accounts", "categories", "txns", "recurring", "rules", "kv", "goals"];   // a backup from before goals has none
   await db.transaction("rw", tables.map((t) => db[t]), async () => {
     for (const t of tables) { await db[t].clear(); if (Array.isArray(data[t])) await db[t].bulkAdd(data[t]); }
   });

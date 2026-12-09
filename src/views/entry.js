@@ -6,6 +6,7 @@ import { categorise } from "../csv.js";
 import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti, wobble } from "../fx.js";
 import { editCategory, noteRepeatPaid, linkedRepeat } from "./category.js";
+import { loadGoals, cheerIfReached } from "./goals.js";
 import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 
 // `expected`: a repeating item expected on a future day (from Activity). It opens filled in; saving makes it a real
@@ -14,7 +15,7 @@ import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
 // Changing the amount of a repeating payment (an expected one, or one already added) asks "Just this month" or "Every
 // month". Just this month leaves the schedule's amount alone; for an expected one it stays expected, with its own
 // amount for that date (recurring.once), until it's added on the day.
-export async function openEntry(ctx, { txn = null, from = null, kind = "expense", expected = null } = {}) {
+export async function openEntry(ctx, { txn = null, from = null, kind = "expense", expected = null, goalId = null } = {}) {
   const pre = txn || expected;
   const { refs } = ctx;
   const rules = await db.rules.toArray();
@@ -33,6 +34,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     note: txn?.note || "",
     picked: !!pre,
   };
+  // savings goals: a save can count towards one (an expected repeating save starts with the one its schedule has)
+  const goals = await db.goals.orderBy("order").toArray();
 
   // Categories that repeat (their own Repeats switch): picking one names the transaction after it, so there's nothing to type
   let repeating = new Set();
@@ -46,6 +49,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const isSaveSeries = !!series?.saved;
   const orig = expected ? expected.orig ?? expected.date : null;   // the day this run is scheduled for (one-offs are kept under it)
   const per = series?.every === "month" ? "month" : series ? "one" : "";
+  st.goalId = goalId ?? txn?.goalId ?? (isSaveSeries ? series.goalId : null) ?? null;
+  if (goalId) st.kind = "save";
   st.scope = "one";   // "one": this run only; "all": the schedule's amount from now on
 
   const cents = () => evaluate(st.expr) ?? 0;
@@ -89,6 +94,10 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
         <button type="button" class="chip" data-dir="out">Take out</button>
         ${txn || expected ? "" : `<button type="button" class="chip" data-repeat>${icon("repeat")} Every month</button>`}
       </div>
+      ${goals.length ? `<small class="eyebrow goal-eyebrow">Towards</small><div class="save-chips goal-chips">
+        <button type="button" class="chip" data-goal="">No goal</button>
+        ${goals.map((g) => `<button type="button" class="chip" data-goal="${g.id}">${esc(g.emoji)} ${esc(g.name)}</button>`).join("")}
+      </div>` : ""}
     </div>
     ${refs.accounts.filter((a) => !a.archived).length > 1 ? `<div class="accts chips-scroll">${refs.accounts.filter((a) => !a.archived).map((a) => `<button class="chip" data-acct="${a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>` : ""}
     <label class="field note-field" ${st.note ? "" : "hidden"}>${icon("edit")}<input class="no-jelly" name="note" placeholder="Note (optional)" value="${esc(st.note)}" maxlength="140"></label>
@@ -146,6 +155,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     el.querySelector("[data-repeat]")?.classList.toggle("on", st.saveRepeat);
     const rb = el.querySelector("[data-repeat]");
     if (rb) rb.disabled = st.saveDir === "out";
+    el.querySelectorAll("[data-goal]").forEach((b) => b.classList.toggle("on", String(st.goalId ?? "") === b.dataset.goal));
   }
   function paintKind() {
     segEl.dataset.on = st.kind;
@@ -257,7 +267,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     sparksAt(b, b.style.getPropertyValue("--c"), 8);
   });
   el.querySelector(".save-opts").addEventListener("click", (e) => {
-    const d = e.target.closest("[data-dir]"), r = e.target.closest("[data-repeat]");
+    const d = e.target.closest("[data-dir]"), r = e.target.closest("[data-repeat]"), gb = e.target.closest("[data-goal]");
+    if (gb) { st.goalId = gb.dataset.goal ? +gb.dataset.goal : null; buzz.soft(); pop(gb); }
     if (d) { st.saveDir = d.dataset.dir; if (st.saveDir === "out") st.saveRepeat = false; buzz.soft(); pop(d); }
     if (r && !r.disabled) { st.saveRepeat = !st.saveRepeat; buzz.soft(); pop(r); }
     paintSave();
@@ -384,20 +395,25 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   async function addSave(btn) {
     const saved = st.saveDir === "out" ? -cents() : cents();
     const payee = st.payee.trim();
+    const goalId = st.goalId || null, goal = goals.find((g) => g.id === goalId);
+    const before = goalId ? (await loadGoals()).find((g) => g.id === goalId)?.done : false;
+    // a repeating save's goal is its schedule's: picking another one changes it for every run
+    if (isSaveSeries && (series.goalId || null) !== goalId) await db.recurring.update(series.id, { goalId });
     if (await keepExpected(saved, btn)) return;
     let recurringId = txn?.recurringId ?? expected?.recurringId;
     if (expected) { await skipOccurrence(expected.recurringId, orig); await setOnceAmount(expected.recurringId, orig, null); await setOnceDate(expected.recurringId, orig, null); }
     if (scopeAll()) await db.recurring.update(series.id, { saved });   // "Every month": the repeating save's new amount
     if (!txn && !expected && st.saveRepeat) {
-      recurringId = await db.recurring.add({ payee: payee || SAVE_LOOK.name, kind: "save", amount: 0, saved, categoryId: null, accountId: st.accountId,
-        every: "month", next: addPeriod(st.date, "month"), active: 1 });
+      recurringId = await db.recurring.add({ payee: payee || goal?.name || SAVE_LOOK.name, kind: "save", amount: 0, saved, categoryId: null, accountId: st.accountId,
+        every: "month", next: addPeriod(st.date, "month"), active: 1, goalId });
     }
-    await saveTxn({ id: txn?.id, date: st.date, amount: 0, saved, accountId: st.accountId, payee, note: st.note, recurringId });
+    await saveTxn({ id: txn?.id, date: st.date, amount: 0, saved, accountId: st.accountId, payee: payee || (goal && !txn ? goal.name : payee), note: st.note, recurringId, goalId });
     buzz.ok();
     sparksAt(btn, SAVE_LOOK.color, 16);
     await s.close(true);
     ctx.refresh({ refs: true, flash: true });
-    if (st.saveRepeat) toast(`${money(saved, { whole: true })} to savings every month`);
+    if (st.saveRepeat) toast(`${money(saved, { whole: true })} to ${goal ? goal.name : "savings"} every month`);
+    cheerIfReached(goalId, before);
   }
 
   el.querySelector("[data-del]")?.addEventListener("click", async (e) => {
