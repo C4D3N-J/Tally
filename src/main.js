@@ -163,6 +163,13 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
 // A tap on the home-screen widget. The balance (app.tally.budget://home): Home, this month. The + (…://add): the add window.
 // A payment (app.tally.budget://item/<id>): Activity at its month, with it open, as if you'd tapped it there.
 // id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
+/** Go to a page and wait until it's drawn. */
+async function goTo(route) {
+  if (current === route) await show(route, "same");
+  else { location.hash = "#/" + route; await new Promise((r) => setTimeout(r, 0)); }
+  await showing;
+}
+
 let lastLink = { url: "", at: 0 };
 async function openLink(url) {
   // the same tap can arrive twice (start-up, and Android handing the link over again): only act on it once
@@ -174,9 +181,17 @@ async function openLink(url) {
     if (current === "home") await show("home", "same"); else location.hash = "#/home";
     return;
   }
-  if (/^app\.tally\.budget:\/\/add\/?$/.test(url || "")) {
+  // the widget's +, and the app icon's long-press shortcuts (res/xml/shortcuts.xml)
+  const add = /^app\.tally\.budget:\/\/add(?:\/(income|save))?\/?$/.exec(url || "");
+  if (add) {
     while (closeTop()) { /* close any open windows first */ }
-    openEntry(ctx, { from: app.querySelector(".fab") });
+    openEntry(ctx, { from: app.querySelector(".fab"), kind: add[1] || "expense" });
+    return;
+  }
+  if (/^app\.tally\.budget:\/\/test\/?$/.test(url || "")) {
+    while (closeTop()) { /* close any open windows first */ }
+    await goTo("insights/report");
+    document.querySelector('#view [data-act="testNew"]')?.click();
     return;
   }
   const m = /\/\/item\/(.+)$/.exec(url || "");
@@ -194,9 +209,7 @@ async function openLink(url) {
   const item = expected || txn;
   if (!item) { ctx.go("activity"); toast("That one has gone through or changed since"); return; }
   ctx.month = item.date.slice(0, 7);
-  if (current === "activity") await show("activity", "same");
-  else { location.hash = "#/activity"; await new Promise((r) => setTimeout(r, 0)); }
-  await showing;
+  await goTo("activity");
   const from = document.querySelector(`.row[data-id="${CSS.escape(String(item.id))}"]`);
   from?.scrollIntoView({ block: "center" });
   openEntry(ctx, expected ? { expected, from } : { txn, from });
