@@ -108,6 +108,7 @@ export async function render(view, ctx, sub) {
   </section>` : ""}
 
   <button class="btn btn-primary btn-big report-cta rise" style="--i:1" data-act="report">${icon("trend")}<span>See cumulative report</span></button>
+  ${mode === "past" && sum.list.length ? `<button class="btn btn-quiet btn-big wr-open rise" style="--i:1" data-act="wrapped"><span aria-hidden="true">🎁</span><span>${esc(mName.split(" ")[0])} wrapped</span></button>` : ""}
 
   <div class="stat-grid">
     <div class="card stat tilt rise" style="--i:0"><small>${future ? `Projected spend` : isNow ? `Spent so far` : `Spent in ${esc(mShort)}`}</small><b data-n="${sum.spent}">${money(0, { whole: true })}</b>
@@ -158,6 +159,7 @@ export async function render(view, ctx, sub) {
     prev: () => ctx.setMonth(-1),
     next: () => ctx.setMonth(1),
     report: () => ctx.go("insights/report"),
+    wrapped: async (el) => (await import("./wrapped.js")).openWrapped(ctx, month, el),
     slice: (el) => {
       const i = +el.dataset.i;
       picked = picked === i ? null : i;

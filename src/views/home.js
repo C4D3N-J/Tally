@@ -6,10 +6,11 @@ import { countUp, confetti } from "../fx.js";
 import { txnRow, swipeRows, txnLook } from "./rows.js";
 import { openEntry } from "./entry.js";
 import { deleteWithUndo } from "./activity.js";
+import { wrappedToOffer } from "./wrapped.js";
 
 export async function render(view, ctx) {
   const { refs, month } = ctx;
-  const [sum, bal, next, count, plan, cash] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories), cashTimelineData()]);
+  const [sum, bal, next, count, plan, cash, wrapKey] = await Promise.all([monthSummary(month), balances(), upcoming(5), db.txns.count(), monthPlan(refs.categories), cashTimelineData(), wrappedToOffer()]);
   const budgeted = refs.categories.filter((c) => c.kind === "expense" && c.budget > 0);
   // the plan: budgets (any day in the month) + recurring payments (set dates), and what's gone from those so far
   const budgetTotal = plan.total;
@@ -76,6 +77,9 @@ export async function render(view, ctx) {
   </section>
 
   ${budgeted.length ? `
+  ${wrapKey && month === thisMonth() ? `<button class="card wr-promo rise" style="--i:1" data-act="wrapped" data-k="${wrapKey}"><span class="wr-promo-ic" aria-hidden="true">🎁</span>
+    <span class="stack"><b>Your ${esc(monthName(wrapKey).split(" ")[0])}, wrapped</b><small>How last month went, in a few taps</small></span>${icon("right")}</button>` : ""}
+
   <section class="rise" style="--i:1">
     <div class="sec-head"><h2>Budgets</h2><button class="link" data-act="budgets">All ${icon("right")}</button></div>
     <div class="ring-scroll chips-scroll">
@@ -126,6 +130,11 @@ export async function render(view, ctx) {
     recurring: () => ctx.go("budgets"),
     edit: async (el) => openEntry(ctx, { txn: await db.txns.get(+el.dataset.id), from: el }),
     add: (el) => openEntry(ctx, { from: el }),
+    wrapped: async (el) => {
+      const { openWrapped } = await import("./wrapped.js");
+      await openWrapped(ctx, el.dataset.k, el);
+      el.remove();   // seen
+    },
     import: () => ctx.go("settings/import"),
     balance: async (el) => (await import("./balance.js")).editStartingBalance(ctx, el),
     demo: async (el) => {

@@ -52,6 +52,12 @@ const WINDOW = { mb: 280, layers: 18, loops: 0, idlePaints: 4 };
   await p.goto(URL + "#/insights/report"); await p.reload(); await p.waitForTimeout(2500);   // reload: closes the add window
   await p.tap(".cr-wi"); fails += await measure("test purchase window", WINDOW);
   for (const k of ["5", "0", "0", "0"]) await p.tap(`.sheet [data-pad-key="${k}"]`); await p.tap("[data-save]"); fails += await measure("report + test purchase");
+  // Month Wrapped: last month's story, from Insights, a few cards in
+  await p.goto(URL + "#/insights"); await p.reload(); await p.waitForTimeout(2500);
+  await p.tap('[data-act="prev"]'); await p.waitForTimeout(2000);
+  await p.tap('[data-act="wrapped"]'); await p.waitForTimeout(1500);
+  for (let k = 0; k < 2; k++) { await p.tap(".wr-card", { position: { x: 300, y: 200 } }); await p.waitForTimeout(600); }
+  fails += await measure("month wrapped", WINDOW);
   // the one-time "Before you start" (terms) sheet, as a first-time user sees it on Home
   await p.evaluate(() => { localStorage.removeItem("tally-terms"); sessionStorage.setItem("probe-terms", "1"); });
   await p.goto(URL + "#/home"); await p.reload(); await p.waitForTimeout(2500);

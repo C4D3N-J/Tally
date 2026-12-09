@@ -1060,3 +1060,26 @@ a.set-row { color: inherit; text-decoration: none; }
 .ns-key { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 12px 0 0; font-size: 11px; color: var(--ink-3); }
 .ns-key span { display: inline-flex; align-items: center; gap: 4px; }
 .ns-key .ns-d { width: 13px; border-radius: 4px; font-size: 0; box-shadow: none; }
+
+/* ---- Month Wrapped (src/views/wrapped.js) ---- */
+.wr-promo { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; margin-top: 14px; color: var(--ink);
+  background-image: linear-gradient(120deg, color-mix(in srgb, #db2777 22%, transparent), color-mix(in srgb, #6d28d9 22%, transparent)); }
+.wr-promo .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wr-promo small { color: var(--ink-3); }
+.wr-promo-ic { font-size: 28px; }
+.wr-open { width: 100%; margin-top: 10px; gap: 8px; }
+.wr { display: flex; flex-direction: column; gap: 12px; }
+.wr-bars { display: flex; gap: 4px; }
+.wr-bars i { flex: 1; height: 4px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.wr-bars b { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .35s ease; }
+.wr-bars b.on { transform: none; }
+.wr-stage { touch-action: pan-y; user-select: none; }
+.wr-card { min-height: min(62vh, 520px); border-radius: 24px; padding: 30px 22px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; text-align: center; color: #fff; background-image: linear-gradient(155deg, var(--g1), var(--g2)); }
+.wr-card small { opacity: .8; font-size: 13px; letter-spacing: .02em; }
+.wr-card h2 { margin: 0 0 4px; font-size: 28px; font-weight: 800; line-height: 1.15; }
+.wr-card p { margin: 10px 0 0; font-size: 15px; line-height: 1.4; max-width: 30ch; opacity: .95; }
+.wr-num { display: block; font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+.wr-emoji { font-size: 64px; line-height: 1; margin-bottom: 12px; display: inline-block; }
+.wr-hint { margin-top: 22px; }
+.wr-done { margin-top: 22px; background: #fff; color: #111827; min-width: 160px; }
