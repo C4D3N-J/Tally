@@ -1,4 +1,5 @@
-import { monthSummary, cashTimelineData, balances } from "../db.js";
+import { db, monthSummary, cashTimelineData, balances } from "../db.js";
+import { noSpend } from "../streaks.js";
 import { esc, money, moneyShort, monthName, shiftMonth, thisMonth, today, shortDate } from "../fmt.js";
 import { donut, bars, paceLine, balanceLine, balanceScrub, drawIn } from "../charts.js";
 import { dailyBalances, summarizeMonth } from "../cash.js";
@@ -14,7 +15,8 @@ export async function render(view, ctx, sub) {
   const isNow = mode === "now", future = mode === "future";
   const months = [];
   for (let i = 5; i >= 0; i--) months.push(shiftMonth(month, -i));
-  const [cash, bal] = await Promise.all([cashTimelineData(month), balances()]);
+  const [cash, bal, allTxns] = await Promise.all([cashTimelineData(month), balances(), db.txns.toArray()]);
+  const ns = noSpend(allTxns), nsMonth = ns.month(month);
   const tl = Object.fromEntries(cash.months.map((m) => [m.key, m]));
   // later months come from the timeline (scheduled + repeating). This month does too when it's the "month before" a
   // projected one, so the comparison is month vs whole month rather than vs the few days so far.
@@ -126,6 +128,8 @@ export async function render(view, ctx, sub) {
     ${paceLine(sum.daily, budget, { upTo, monthKey: month })}
   </section>
 
+  ${future ? "" : noSpendCard(ns, nsMonth, month, mShort, isNow)}
+
   <section class="card rise" style="--i:4">
     <div class="sec-head in-card"><h2>Six months</h2><span class="legend-mini">${hist.some((h) => h.key > cur) ? `<i class="proj"></i>Projected ` : ""}<i class="in"></i>In <i class="out"></i>Out</span></div>
     ${bars(hist.map((h) => ({ label: monthName(h.key, "short").slice(0, 3), income: h.income, spent: h.spent, current: h.key === month, projected: h.key > cur })))}
@@ -166,4 +170,28 @@ export async function render(view, ctx, sub) {
       else { countUp(c, donutData[i].value, (v) => money(v, { whole: true }), { from: 0, duration: 500 }); sm.textContent = donutData[i].label; }
     },
   });
+}
+
+// No-spend days: the streak, and the month as a calendar. Each day's colour is how much was spent (deeper = more);
+// the days with nothing spent are green. Repeating payments don't count (src/streaks.js).
+function noSpendCard(ns, m, month, mShort, isNow) {
+  const max = Math.max(1, ...m.days.map((d) => d.spent));
+  const lead = (new Date(+month.slice(0, 4), +month.slice(5) - 1, 1).getDay() + 6) % 7;   // Monday first
+  const t = today();
+  const cell = (d) => {
+    const cls = d.future ? "future" : d.before ? "before" : d.spent ? "spend" : "free";
+    const v = d.spent ? Math.sqrt(d.spent / max).toFixed(3) : 0;
+    const tip = d.future || d.before ? "" : d.spent ? `${shortDate(d.date)}: ${money(d.spent, { whole: true })}` : `${shortDate(d.date)}: nothing spent`;
+    return `<i class="ns-d ${cls} ${d.date === t ? "today" : ""}" style="--v:${v}" ${tip ? `aria-label="${esc(tip)}"` : ""}>${+d.date.slice(8)}</i>`;
+  };
+  return `<section class="card ns-card rise" style="--i:3">
+    <div class="sec-head in-card"><h2>No-spend days</h2><small>bills don't count</small></div>
+    <div class="ns-top">
+      ${isNow ? `<div class="ns-big ${ns.current ? "hot" : ""}"><span aria-hidden="true">${ns.current ? "🔥" : "🌱"}</span><b>${ns.current}</b><small>day streak${ns.current ? "" : ": start one today"}</small></div>` : ""}
+      <div><b>${m.free}</b><small>no-spend day${m.free === 1 ? "" : "s"} in ${esc(mShort)}${m.counted && !isNow ? ` of ${m.counted}` : ""}</small></div>
+      <div><b>${ns.best}</b><small>best streak</small></div>
+    </div>
+    <div class="ns-cal">${["M", "T", "W", "T", "F", "S", "S"].map((l) => `<small>${l}</small>`).join("")}${"<span></span>".repeat(lead)}${m.days.map(cell).join("")}</div>
+    <p class="ns-key"><span><i class="ns-d free"></i>Nothing spent</span><span>Less <i class="ns-d spend" style="--v:.15"></i><i class="ns-d spend" style="--v:.5"></i><i class="ns-d spend" style="--v:1"></i> More</span></p>
+  </section>`;
 }

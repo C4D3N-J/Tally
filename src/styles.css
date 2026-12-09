@@ -1040,3 +1040,23 @@ a.set-row { color: inherit; text-decoration: none; }
 .seg-lock[data-on="0"] [data-after="0"], .seg-lock[data-on="60"] [data-after="60"], .seg-lock[data-on="300"] [data-after="300"] { color: #fff; }
 .seg-lock[data-on="60"] .seg-blob { transform: translateX(100%); }
 .seg-lock[data-on="300"] .seg-blob { transform: translateX(200%); }
+
+/* ---- no-spend days (Insights) ---- */
+.ns-top { display: flex; gap: 10px; margin: 2px 0 14px; }
+.ns-top > div { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px 12px; border-radius: 14px; background: var(--panel-2); }
+.ns-top b { font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ns-top small { color: var(--ink-3); font-size: 11.5px; line-height: 1.25; }
+.ns-big { position: relative; }
+.ns-big span { position: absolute; top: 8px; right: 10px; font-size: 18px; }
+.ns-big.hot b { color: var(--warn); }
+.ns-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.ns-cal > small { text-align: center; font-size: 10.5px; color: var(--ink-3); padding-bottom: 2px; }
+.ns-d { display: grid; place-items: center; aspect-ratio: 1; border-radius: 9px; font-style: normal; font-size: 11px; font-weight: 600;
+  color: var(--ink-3); background: var(--track); font-variant-numeric: tabular-nums; }
+.ns-d.spend { color: var(--ink); background: color-mix(in srgb, var(--bad) calc(14% + var(--v) * 66%), var(--track)); }
+.ns-d.free { color: var(--good); background: color-mix(in srgb, var(--good) 22%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--good) 55%, transparent); font-weight: 800; }
+.ns-d.future, .ns-d.before { opacity: .38; }
+.ns-d.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.ns-key { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 12px 0 0; font-size: 11px; color: var(--ink-3); }
+.ns-key span { display: inline-flex; align-items: center; gap: 4px; }
+.ns-key .ns-d { width: 13px; border-radius: 4px; font-size: 0; box-shadow: none; }
