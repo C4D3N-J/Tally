@@ -15,7 +15,9 @@ import { LocalNotifications as L } from "@capacitor/local-notifications";
 export const remindSupported = Capacitor.isNativePlatform();
 
 const DEF = { bills: false, low: false, line: 0, hour: 8, minute: 0 };
-const BILL_ID = 41000, LOW_ID = 42000, CHANNEL = "reminders";
+// "remind" is private: on a lock screen set to hide sensitive content, it shows "Tally" but not the amounts
+// (the first version's "reminders" channel was public, and Android won't change that, so it's replaced)
+const BILL_ID = 41000, LOW_ID = 42000, CHANNEL = "remind";
 
 export async function remindPref() { return { ...DEF, ...(await getSetting("remind", {})) }; }
 /** Change the settings; the reminders are planned again by themselves (the settings table is watched). */
@@ -98,7 +100,8 @@ export const replanReminders = () => (remindSupported ? again() : Promise.resolv
 /** Start: plan now, again whenever the data changes, and open what a tapped reminder points to with `open(url)`. */
 export async function watchReminders(open) {
   if (!remindSupported) return;
-  await L.createChannel({ id: CHANNEL, name: "Reminders", description: "Payments due tomorrow, and when money's getting tight", importance: 4 }).catch(() => {});
+  await L.createChannel({ id: CHANNEL, name: "Reminders", description: "Payments due tomorrow, and when money's getting tight", importance: 4, visibility: 0 }).catch(() => {});
+  L.deleteChannel({ id: "reminders" }).catch(() => {});
   L.addListener("localNotificationActionPerformed", (e) => { const url = e?.notification?.extra?.url; if (url) open(url); });
   const soon = () => { clearTimeout(timer); timer = setTimeout(again, 3000); };
   // the settings table too: the reminder settings themselves, the currency, and "amounts on the widget"

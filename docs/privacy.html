@@ -34,7 +34,7 @@
   <header class="top"><img src="icon.svg" alt=""><a href="./">Tally</a></header>
 
   <h1>Privacy policy</h1>
-  <p class="date">Last updated 3 December 2026</p>
+  <p class="date">Last updated 9 December 2026</p>
 
   <div class="short">
     <p><strong>The short version</strong></p>
@@ -76,11 +76,23 @@
   <h2>Google API Services User Data Policy</h2>
   <p>Tally's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data from your Google account is used only to back up and restore your own Tally data, at your request. It is not used for advertising, not sold, not shared with anyone, and not read by people.</p>
 
+  <h2>Bank alerts (optional, off unless you set it up)</h2>
+  <p>If you choose <em>Settings › Bank alerts</em>, Tally can offer the notifications from your bank's app as transactions for you to check and add. For this, Android asks you to switch Tally on under <em>Notification access</em>. Android describes that access as being able to read all notifications; Tally:</p>
+  <ul>
+    <li>only looks at notifications from the apps <strong>you pick</strong>, and ignores every other app's notifications without reading or keeping them;</li>
+    <li>keeps the text of those alerts (at most the last 50) <strong>on your phone only</strong>, until you add or dismiss each one;</li>
+    <li>never adds anything by itself, never connects to your bank or its app, and can't see passwords or move money.</li>
+  </ul>
+  <p>You can stop at any time with <em>Turn off bank alerts</em> (which forgets the alerts kept) and by switching Tally off under Notification access.</p>
+
   <h2>Permissions</h2>
   <ul>
     <li><strong>Internet:</strong> used only for the optional Google Drive backup.</li>
     <li><strong>Network state, run at startup, keep awake:</strong> added by Android's WorkManager so the daily backup can run at the time you choose, wait for a connection, and stay scheduled after the phone restarts. They're only used for the optional Drive backup.</li>
     <li><strong>Vibration:</strong> for small haptic taps when you press buttons.</li>
+    <li><strong>Fingerprint / biometrics:</strong> for the optional fingerprint lock. Android checks your fingerprint; Tally only learns whether it matched.</li>
+    <li><strong>Notifications, alarms, run at startup:</strong> for the optional reminders (payments due tomorrow, money getting tight), scheduled on the phone, and for "Add to Tally?" bank alert nudges.</li>
+    <li><strong>Notification access</strong> (only if you turn on bank alerts) and <strong>the list of your apps</strong> (so you can pick your bank's): see "Bank alerts" above.</li>
     <li><strong>Motion sensor:</strong> some themes tilt slightly as you move your phone. Readings stay on the device.</li>
   </ul>
 
