@@ -163,7 +163,11 @@ async function doShow(routeFull, dir, { keepScroll = false } = {}) {
 // A tap on the home-screen widget. The balance (app.tally.budget://home): Home, this month. The + (…://add): the add window.
 // A payment (app.tally.budget://item/<id>): Activity at its month, with it open, as if you'd tapped it there.
 // id: "p<repeat>-<date>" for an expected repeating one, or a transaction's id.
+let lastLink = { url: "", at: 0 };
 async function openLink(url) {
+  // the same tap can arrive twice (start-up, and Android handing the link over again): only act on it once
+  if (url === lastLink.url && Date.now() - lastLink.at < 4000) return;
+  lastLink = { url, at: Date.now() };
   if (/^app\.tally\.budget:\/\/home\/?$/.test(url || "")) {
     while (closeTop()) { /* close any open windows first */ }
     ctx.month = thisMonth();
@@ -254,9 +258,9 @@ async function boot() {
   if (Capacitor.isNativePlatform()) App.addListener("resume", () => setTimeout(catchUp, 1500));
 
   if (Capacitor.isNativePlatform()) {
-    // a row tapped on the home-screen widget: while Tally is open, or the tap that started it
+    // a tap on the home-screen widget: while Tally is open, or the tap that started it (Capacitor keeps that one
+    // for this listener, so App.getLaunchUrl() isn't needed: asking it too opened the window twice)
     App.addListener("appUrlOpen", (e) => openLink(e.url));
-    App.getLaunchUrl().then((l) => l?.url && openLink(l.url)).catch(() => {});
     App.addListener("backButton", () => {
       if (document.querySelector("#splash")) return;
       if (closeTop()) return;
