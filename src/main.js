@@ -14,6 +14,7 @@ import { watchForBackup, driveStatus, driveCatchUp } from "./drive.js";
 import { termsAccepted, requireTerms } from "./terms.js";
 import { initLock, lockAtStart, unlocked } from "./lock.js";
 import { watchForWidget } from "./widget.js";
+import { watchReminders } from "./remind.js";
 
 const views = {
   home: () => import("./views/home.js"),
@@ -274,6 +275,7 @@ async function boot() {
     // a tap on the home-screen widget: while Tally is open, or the tap that started it (Capacitor keeps that one
     // for this listener, so App.getLaunchUrl() isn't needed: asking it too opened the window twice)
     App.addListener("appUrlOpen", (e) => openLink(e.url));
+    watchReminders(openLink);   // and a tapped reminder
     App.addListener("backButton", () => {
       if (document.querySelector("#splash")) return;
       if (closeTop()) return;

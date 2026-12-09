@@ -2,9 +2,9 @@
 // answered here; window.__fire("pause") stands in for Tally going to the background).
 (() => {
   const methods = ["addListener", "removeListener", "removeAllListeners", "status", "authenticate", "saveSnapshot", "ensure", "signIn", "signOut", "setSchedule", "backupNow", "listBackups", "download", "allowBackground",
-    "setStyle", "show", "hide", "getInfo", "getState", "impact", "vibrate", "notification", "selectionStart", "selectionChanged", "selectionEnd", "exitApp", "getLaunchUrl", "writeFile", "share", "setOverlaysWebView", "setBackgroundColor"]
+    "setStyle", "show", "hide", "getInfo", "getState", "impact", "vibrate", "notification", "selectionStart", "selectionChanged", "selectionEnd", "exitApp", "getLaunchUrl", "writeFile", "share", "setOverlaysWebView", "setBackgroundColor", "checkPermissions", "requestPermissions", "getPending", "cancel", "schedule", "createChannel"]
     .map((name) => ({ name, rtype: name === "addListener" ? "callback" : "promise" }));
-  const names = ["App", "Biometric", "DriveBackup", "SystemBars", "Haptics", "Filesystem", "Share", "SplashScreen", "StatusBar", "Keyboard", "Browser"];
+  const names = ["App", "Biometric", "DriveBackup", "SystemBars", "Haptics", "Filesystem", "Share", "SplashScreen", "StatusBar", "Keyboard", "Browser", "LocalNotifications"];
   window.__calls = []; window.__listeners = {}; window.__bio = "ok";
   window.androidBridge = { postMessage() {} };
   window.Capacitor = {
@@ -18,6 +18,13 @@
         if (window.__bio === "ok") res({ ok: true }); else rej(Object.assign(new Error("Cancelled"), { code: window.__bio }));
       }, 400));
       if (plugin === "DriveBackup" && method === "status") return Promise.resolve({ available: true, signedIn: false });
+      if (plugin === "LocalNotifications") {
+        const n = (window.__notes ||= []);
+        if (method === "checkPermissions" || method === "requestPermissions") return Promise.resolve({ display: window.__notify || "granted" });
+        if (method === "getPending") return Promise.resolve({ notifications: n.map((x) => ({ id: x.id })) });
+        if (method === "cancel") { const ids = new Set(opts.notifications.map((x) => x.id)); window.__notes = n.filter((x) => !ids.has(x.id)); }
+        if (method === "schedule") window.__notes = [...n, ...opts.notifications];
+      }
       return Promise.resolve({});
     },
   };

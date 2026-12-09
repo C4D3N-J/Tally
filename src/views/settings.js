@@ -8,6 +8,8 @@ import { pickSheet } from "../pickers.js";
 import { TERMS_URL, PRIVACY_URL } from "../terms.js";
 import { driveAvailable, driveStatus, driveSignIn, driveSignOut, driveSchedule, driveBackupNow, driveList, driveDownload, snapshotNow, driveAllowBackground } from "../drive.js";
 import { lockSupported, lockStatus, lockPref, setLockPref, verify, expectAway } from "../lock.js";
+import { remindSupported, remindPref, setRemindPref, allowNotifications } from "../remind.js";
+import { amountSheet } from "../amountpad.js";
 
 export const THEMES = [
   { key: "cobalt", name: "Cobalt", c: ["#3b82f6", "#8b5cf6", "#22d3ee"] },
@@ -61,6 +63,10 @@ export async function render(view, ctx, sub) {
   <section class="card settings-list rise" style="--i:3" data-lock>${lockSupported ? `<div class="set-row"><span>${icon("finger")}<b>Fingerprint lock</b></span><small>Checking…</small></div>` : `
     <div class="set-row off"><span>${icon("finger")}<b>Fingerprint lock</b></span><small>In the phone app</small></div>`}</section>
 
+  <div class="sec-head"><h2>Reminders</h2></div>
+  <section class="card settings-list rise" style="--i:3" data-remind>${remindSupported ? `<div class="set-row"><span>${icon("bell")}<b>Reminders</b></span><small>Checking…</small></div>` : `
+    <div class="set-row off"><span>${icon("bell")}<b>Reminders</b></span><small>In the phone app</small></div>`}</section>
+
   <div class="sec-head"><h2>Google Drive backup</h2></div>
   <section class="card settings-list drive-card rise" style="--i:3" data-drive>${driveAvailable ? `<div class="set-row"><span>${icon("cloud")}<b>Checking…</b></span></div>` : `
     <div class="set-row off"><span>${icon("cloud")}<b>Google Drive backup</b></span><small>In the phone app</small></div>`}</section>
@@ -83,6 +89,7 @@ export async function render(view, ctx, sub) {
   <p class="fine center">Tally ${esc(__APP_VERSION__)} · your data stays on this phone${driveAvailable ? " (and your own Drive, if you turn on backups)" : ""}<br>
     Free for personal use · provided as is, use at your own risk</p>`;
   if (driveAvailable) driveCard(view.querySelector("[data-drive]"), ctx);
+  if (remindSupported) remindCard(view.querySelector("[data-remind]"));
   if (lockSupported) lockCard(view.querySelector("[data-lock]"), await getSetting("widgetAmounts", true));
 
   actions(view, {
@@ -307,6 +314,44 @@ function when(ms) {
   return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : days === -1 ? `Tomorrow ${t}` : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t}`;
 }
 
+// Reminders: payments due tomorrow, and a heads-up when the balance is heading below a line. Each switch asks Android
+// to allow notifications as it turns on. The time is when they arrive (the day before, for payments).
+async function remindCard(el) {
+  let p = await remindPref();
+  const paint = () => {
+    el.innerHTML = `<label class="set-row"><span>${icon("bell")}<span class="stack"><b>Payments due tomorrow</b><small>The day before a repeating payment, income or save</small></span></span>
+        <span class="switch"><input type="checkbox" data-remind-k="bills" ${p.bills ? "checked" : ""}><i></i></span></label>
+      <label class="set-row"><span>${icon("trend")}<span class="stack"><b>Money's getting tight</b><small>When your balance is heading below ${esc(money(p.line, { whole: true }))} in the next 30 days</small></span></span>
+        <span class="switch"><input type="checkbox" data-remind-k="low" ${p.low ? "checked" : ""}><i></i></span></label>
+      ${p.low ? `<button class="set-row" data-remind-act="line"><span>${icon("target")}<b>Warn me below</b></span><small>${esc(money(p.line, { whole: true }))} ${icon("right")}</small></button>` : ""}
+      ${p.bills || p.low ? `<button class="set-row" data-remind-act="time"><span>${icon("cal")}<b>Remind me at</b></span><small>${hhmm(p.hour, p.minute)} ${icon("right")}</small></button>` : ""}`;
+  };
+  paint();
+  el.addEventListener("change", async (e) => {
+    const box = e.target.closest("[data-remind-k]");
+    if (!box) return;
+    if (box.checked && !(await allowNotifications())) {
+      box.checked = false;
+      toast("Tally isn't allowed to send notifications. Allow them in your phone's settings for Tally", { tone: "bad" });
+      return;
+    }
+    p = await setRemindPref({ [box.dataset.remindK]: box.checked });
+    buzz.tap(); paint();
+    if (box.checked) toast(box.dataset.remindK === "bills" ? `You'll hear about payments the day before, at ${hhmm(p.hour, p.minute)}` : "You'll get a heads-up if money's getting tight");
+  });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-remind-act]");
+    if (!b) return;
+    if (b.dataset.remindAct === "time") {
+      const t = await pickTime(p.hour, p.minute, b, { title: "Remind me at", note: "Reminders arrive at this time: the day before, for payments.", verb: "Remind me at" });
+      if (t) { p = await setRemindPref(t); buzz.ok(); paint(); }
+    } else {
+      const c = await amountSheet({ value: p.line, title: "Warn me below", from: b });
+      if (c != null) { p = await setRemindPref({ line: c }); buzz.ok(); paint(); }
+    }
+  });
+}
+
 // Fingerprint lock: a switch (it asks for your fingerprint before it turns on), and how soon it locks again once
 // Tally is in the background. Off, with the reason, when the phone has no fingerprint or screen lock set up.
 const LOCK_AFTER = [[0, "Now"], [60, "1 min"], [300, "5 min"]];
@@ -326,7 +371,7 @@ async function lockCard(el, widgetAmounts) {
   };
   // the home-screen widget: it can show "Locked" instead of your balance
   function widgetRow() {
-    return `<label class="set-row"><span>${icon("home")}<span class="stack"><b>Amounts on the widget</b><small>${widgetAmounts ? "Your home-screen widget shows your balance" : "The widget says \"Locked\" instead"}</small></span></span>
+    return `<label class="set-row"><span>${icon("home")}<span class="stack"><b>Amounts on the widget</b><small>${widgetAmounts ? "Your widget and reminders show amounts" : "The widget says \"Locked\", and reminders leave amounts out"}</small></span></span>
       <span class="switch"><input type="checkbox" data-widget-amounts ${widgetAmounts ? "checked" : ""}><i></i></span></label>`;
   }
   paint();
@@ -460,16 +505,16 @@ async function driveCard(el, ctx) {
 }
 
 /** A themed time picker: hour and minute chips that wrap (no clock dial, no sideways scrolling). */
-function pickTime(hour, minute, from) {
+function pickTime(hour, minute, from, { title = "Backup time", note = "Android runs it as close to this time as it can, once it has a connection. Overnight is a good time.", verb = "Back up at" } = {}) {
   const st = { hour, minute: [0, 15, 30, 45].includes(minute) ? minute : 0 };
   const s = sheet(`
-    <p class="fine" style="margin:0 0 10px">Android runs it as close to this time as it can, once it has a connection. Overnight is a good time.</p>
+    <p class="fine" style="margin:0 0 10px">${note}</p>
     <small class="eyebrow">Hour</small>
     <div class="time-grid hours">${Array.from({ length: 24 }, (_, h) => `<button type="button" class="chip" data-h="${h}">${String(h).padStart(2, "0")}</button>`).join("")}</div>
     <small class="eyebrow">Minute</small>
     <div class="time-grid mins">${[0, 15, 30, 45].map((m) => `<button type="button" class="chip" data-m="${m}">:${String(m).padStart(2, "0")}</button>`).join("")}</div>
-    <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-save>Back up at <span data-show></span></button></div>`,
-    { from, title: "Backup time" });
+    <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-save>${verb} <span data-show></span></button></div>`,
+    { from, title });
   const paint = () => {
     s.el.querySelectorAll("[data-h]").forEach((b) => b.classList.toggle("on", +b.dataset.h === st.hour));
     s.el.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", +b.dataset.m === st.minute));
