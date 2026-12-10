@@ -83,7 +83,7 @@ export async function render(view, ctx, sub) {
   const dow = [0, 0, 0, 0, 0, 0, 0];
   let biggest = null;
   for (const t of sum.list) {
-    if (t.amount >= 0) continue;
+    if (t.amount >= 0 || t.transfer) continue;
     const [y, m, d] = t.date.split("-").map(Number);
     if (t.budget) { dow[(new Date(y, m - 1, d).getDay() + 6) % 7] -= t.amount; continue; }   // a budget spent in full: not a place
     const k = t.payee || refs.cat[t.categoryId]?.name || "Other";

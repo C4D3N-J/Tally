@@ -45,6 +45,18 @@ const DEFAULT_CATEGORIES = [
 export const isSave = (t) => t?.kind === "save" || !!t?.saved;
 export const SAVE_LOOK = { emoji: "🐷", color: "#14b8a6", name: "Savings" };
 
+// ---- balance adjustments ------------------------------------------------------------------------------------------
+// When you set an account's balance to what the bank says, the difference is added as a transaction in its own
+// category (kind "adjust"), so the history shows where the balance moved. Like a transfer it moves the balance but
+// isn't income or spending (t.transfer), and the category isn't offered when adding ordinary transactions.
+export const ADJUST_LOOK = { emoji: "⚖️", color: "#64748b", name: "Balance adjustment" };
+export async function adjustCategory() {
+  const have = await db.categories.filter((c) => !!c.adjust).first();
+  if (have) return have.id;
+  const last = await db.categories.orderBy("order").last();
+  return db.categories.add({ ...ADJUST_LOOK, kind: "adjust", budget: 0, adjust: 1, order: (last?.order ?? 0) + 1 });
+}
+
 // ---- settings ---------------------------------------------------------------------------------------------------
 export async function getSetting(key, fallback) {
   const row = await db.kv.get(key);
@@ -179,6 +191,9 @@ export async function saveTxn(t) {
     kind: t.saved ? "save" : null, saved: t.saved ? Math.round(t.saved) : 0,   // a save: amount stays 0
     goalId: t.saved && t.goalId ? t.goalId : null,   // the savings goal it counts towards
   };
+  // a balance adjustment: moves the balance, but isn't income or spending
+  const adj = !row.kind && row.categoryId != null && !!(await db.categories.get(row.categoryId))?.adjust;
+  row.transfer = adj; if (adj) row.kind = "adjust";
   if (row.kind === "save") { row.amount = 0; row.categoryId = null; }
   if (t.id) { await db.txns.update(t.id, row); return t.id; }
   return db.txns.add({ ...row, createdAt: now });

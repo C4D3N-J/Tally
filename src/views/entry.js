@@ -58,7 +58,8 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
 
   const cents = () => evaluate(st.expr) ?? 0;
   // ctx.refs, not refs: it's reloaded when a category is added from the "Other" tile
-  const catsFor = (k) => ctx.refs.categories.filter((c) => c.kind === k);
+  // a balance adjustment's own category is only shown when you open one (it isn't for ordinary transactions)
+  const catsFor = (k) => ctx.refs.categories.filter((c) => c.kind === k || (c.adjust && c.id === txn?.categoryId));
   // The category called "Other" isn't shown as a chip: the Other tile stands for it, and opens the new-category window
   const isOther = (c) => c.name.trim().toLowerCase() === "other";
 
@@ -357,7 +358,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const onlyThis = scopeOne();
     if (expected) { advance = false; await skipOccurrence(expected.recurringId, orig); await setOnceAmount(expected.recurringId, orig, null); await setOnceDate(expected.recurringId, orig, null); }   // it's real now: don't expect it as well
     await saveTxn({ id: txn?.id, date: st.date, amount, categoryId: st.categoryId, accountId: st.accountId, payee: st.payee, note: st.note, recurringId: txn?.recurringId ?? expected?.recurringId, importHash: txn?.importHash });
-    if (st.payee) await learnRule(st.payee, st.categoryId);
+    if (st.payee && !ctx.refs.cat[st.categoryId]?.adjust) await learnRule(st.payee, st.categoryId);
     if (!onlyThis) await noteRepeatPaid({ categoryId: st.categoryId, amount, accountId: st.accountId, date: st.date, isNew: !txn, advance });
     if (scopeAll() && !series.fromCategory) await db.recurring.update(series.id, { amount });   // one made in Settings: noteRepeatPaid doesn't touch it
     buzz.ok();
