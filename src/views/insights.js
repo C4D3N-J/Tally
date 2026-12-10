@@ -51,6 +51,15 @@ export async function render(view, ctx, sub) {
     : [{ label: `Entering ${mShort} with`, v: cm.start, note: "projected" },
        (() => { const l = lowIn(0); return { label: `Lowest in ${mShort}`, v: l.bal, note: `projected, ${shortDate(l.date)}`, low: true }; })()];
 
+  // where the cash sits: a save stays in your cash, so the total holds both; spendable is the rest
+  const split = !cm ? null : (() => {
+    const at = isNow ? today() : `${month}-${String(balVals.length).padStart(2, "0")}`;
+    let saved = 0;
+    for (const m of cash.months) for (const d of m.days) if (d.date <= at) for (const t of d.items) saved += t.saved || 0;
+    const total = isNow ? balVals[td - 1] : cm.end;
+    return { total, saved, spend: total - saved, note: isNow ? "today" : mode === "past" ? `end of ${mShort}` : `end of ${mShort}, projected` };
+  })();
+
   const slices = Object.entries(sum.byCat)
     .map(([id, v]) => ({ c: refs.cat[id], v: -v }))
     .filter((x) => x.c && x.c.kind === "expense" && x.v > 0)
@@ -106,6 +115,8 @@ export async function render(view, ctx, sub) {
     ${balanceLine(balVals, { upTo: balUpTo, start: cm.start, monthKey: cm.key })}
     <div class="bal-flow"><span>In with <b>${money(cm.start, { whole: true })}</b></span><span class="pos">+${money(cm.income, { whole: true })}</span><span>−${money(cm.spent, { whole: true })}</span><span>${future || isNow ? "Left (est.)" : "Left"} <b class="${cm.end < 0 ? "neg" : ""}">${money(cm.end, { whole: true })}</b></span></div>
   </section>` : ""}
+
+  ${split ? splitCard(split) : ""}
 
   <button class="btn btn-primary btn-big report-cta rise" style="--i:1" data-act="report">${icon("trend")}<span>See cumulative report</span></button>
   ${mode === "past" && sum.list.length ? `<button class="btn btn-quiet btn-big wr-open rise" style="--i:1" data-act="wrapped"><span aria-hidden="true">🎁</span><span>${esc(mName.split(" ")[0])} wrapped</span></button>` : ""}
@@ -176,6 +187,22 @@ export async function render(view, ctx, sub) {
 
 // No-spend days: the streak, and the month as a calendar. Each day's colour is how much was spent (deeper = more);
 // the days with nothing spent are green. Repeating payments don't count (src/streaks.js).
+/** Total cash split into spendable (transact) and savings: a two-part bar plus each part's amount and share. */
+function splitCard({ total, saved, spend, note }) {
+  const a = Math.max(0, spend), b = Math.max(0, saved), sum = a + b;
+  const pct = (v) => (total > 0 ? `${Math.round((v / total) * 100)}%` : "–");
+  const bar = sum ? `<i class="split-seg tx" style="flex-grow:${a}"></i><i class="split-seg sv" style="flex-grow:${b}"></i>` : "";
+  const side = (cls, label, v) => `<div class="split-side ${cls}"><small><i></i>${label}</small>
+      <b data-n="${v}" class="${v < 0 ? "neg" : ""}">${money(0, { whole: true })}</b><span class="split-pct">${pct(v)}</span></div>`;
+  return `<section class="card split-card rise" style="--i:1">
+    <div class="sec-head in-card"><h2>Where your cash sits</h2><small>${esc(note)}</small></div>
+    <div class="split-total"><small>Total</small><b data-n="${total}" class="${total < 0 ? "neg" : ""}">${money(0, { whole: true })}</b></div>
+    <div class="split-bar ${a && b ? "two" : ""}">${bar}</div>
+    <div class="split-sides">${side("tx", "Transact", spend)}${side("sv", "Savings", saved)}</div>
+    ${spend < 0 ? `<p class="fine">More is set aside as savings than you have in cash.</p>` : ""}
+  </section>`;
+}
+
 function noSpendCard(ns, m, month, mShort, isNow) {
   const max = Math.max(1, ...m.days.map((d) => d.spent));
   const lead = (new Date(+month.slice(0, 4), +month.slice(5) - 1, 1).getDay() + 6) % 7;   // Monday first
