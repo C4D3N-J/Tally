@@ -45,6 +45,8 @@ const ctx = {
   settings: {},
   lastHero: null,
   replayIntro: () => playIntro({ mode: ctx.settings.motion === "off" ? "still" : "full" }),
+  // open one of the app's own links (see openLink), e.g. "app.tally.budget://test"
+  link(url) { return openLink(url); },
   go(route) {
     if (location.hash.slice(2) === route) return;
     location.hash = "#/" + route;

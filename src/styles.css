@@ -489,9 +489,12 @@ button:disabled { opacity: .4; cursor: default; }
 /* ---- budgets ---------------------------------------------------------------------------------------------------- */
 .gauge-card { display: grid; place-items: center; padding: 20px 18px 18px; overflow: hidden; }
 .gauge { width: min(300px, 100%); height: auto; overflow: visible; }
-.gauge-track, .gauge-seg { fill: none; stroke-width: 16; stroke-linecap: round; }
+.gauge-track, .gauge-seg, .gauge-cap { fill: none; stroke-width: 16; stroke-linecap: round; }
+.gauge-seg { stroke-linecap: butt; }
+.gauge-cap { opacity: 0; transition: opacity .12s linear var(--d); }
+.gauge.in .gauge-cap { opacity: 1; }
 .gauge-track { stroke: var(--track); }
-/* one stretch per run of spending, in its category's colour; they draw in one after another like a single stroke */
+/* one flat-ended stretch per category, a small gap between; they draw in one after another like a single stroke */
 .gauge-seg { stroke-dasharray: var(--len) 999; stroke-dashoffset: var(--len); opacity: 0;
   transition: stroke-dashoffset var(--t) linear var(--d), opacity 0s linear var(--d); }
 .gauge.in .gauge-seg { stroke-dashoffset: 0; opacity: 1; }
@@ -706,7 +709,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* ---- page swaps (fx.js swapViews) and refreshes ------------------------------------------------------------ */
 /* A refresh after a save or delete lands settled: no entrance replays, charts already drawn. */
 .still .rise, .still .row-wrap, .still .ring-card, .still .cat-pick, .still .legend li { animation: none !important; }
-.still .ring-val, .still .meter-fill, .still .liquid-fill, .still .gauge-seg, .still .gauge-tag, .still .bar, .still .dow i,
+.still .ring-val, .still .meter-fill, .still .liquid-fill, .still .gauge-seg, .still .gauge-cap, .still .gauge-tag, .still .bar, .still .dow i,
 .still .payee-row i, .still .pace-line, .still .pace-area, .still .pace-dot, .still .donut-seg { transition: none !important; }
 .still .donut.in .donut-seg { animation: none !important; }
 
@@ -1062,11 +1065,13 @@ a.set-row { color: inherit; text-decoration: none; }
 .ns-key .ns-d { width: 13px; border-radius: 4px; font-size: 0; box-shadow: none; }
 
 /* ---- Month Wrapped (src/views/wrapped.js) ---- */
-.wr-promo { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; margin-top: 14px; color: var(--ink);
+.wr-promo, .home-test { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; margin-top: 14px; color: var(--ink);
   background-image: linear-gradient(120deg, color-mix(in srgb, #db2777 22%, transparent), color-mix(in srgb, #6d28d9 22%, transparent)); }
-.wr-promo .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.wr-promo small { color: var(--ink-3); }
-.wr-promo-ic { font-size: 28px; }
+.wr-promo .stack, .home-test .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wr-promo small, .home-test small { color: var(--ink-3); }
+.wr-promo-ic, .home-test-ic { font-size: 28px; }
+.home-test { background-image: none; }
+.home-test b { color: var(--accent-2); }
 .wr-open { width: 100%; margin-top: 10px; gap: 8px; }
 .wr { display: flex; flex-direction: column; gap: 12px; }
 .wr-bars { display: flex; gap: 4px; }

@@ -7,6 +7,7 @@ release (`v0.1.<run>`). The owner installs it over the top, which keeps the data
 ## Working with the owner
 
 - End every reply with a short **Summary** block. The owner reads on a phone.
+- When the owner says something looks "dank", they mean it looks weird or bad, not good.
 - Commit and push to the working branch when a change is done and tested. Don't open PRs or merge unless asked.
 
 ## UI rules

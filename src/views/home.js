@@ -80,6 +80,9 @@ export async function render(view, ctx) {
     </div>
   </section>
 
+  <button class="card home-test rise" style="--i:1" data-act="testBuy"><span class="home-test-ic" aria-hidden="true">🛍️</span>
+    <span class="stack"><b>Test a purchase</b><small>See if you can afford something before you buy it</small></span>${icon("right")}</button>
+
   ${budgeted.length ? `
   ${wrapKey && month === thisMonth() ? `<button class="card wr-promo rise" style="--i:1" data-act="wrapped" data-k="${wrapKey}"><span class="wr-promo-ic" aria-hidden="true">🎁</span>
     <span class="stack"><b>Your ${esc(monthName(wrapKey).split(" ")[0])}, wrapped</b><small>How last month went, in a few taps</small></span>${icon("right")}</button>` : ""}
@@ -139,6 +142,7 @@ export async function render(view, ctx) {
       await openWrapped(ctx, el.dataset.k, el);
       el.remove();   // seen
     },
+    testBuy: () => ctx.link("app.tally.budget://test"),
     import: () => ctx.go("settings/import"),
     balance: async (el) => (await import("./balance.js")).editStartingBalance(ctx, el),
     demo: async (el) => {
