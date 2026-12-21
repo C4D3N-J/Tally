@@ -89,6 +89,12 @@ public class BalanceWidget extends AppWidgetProvider {
         Intent add = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://add"), c, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         v.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(c, 2, add, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (kind == FULL) {
+            // the bag: Tally's "Test a purchase" window (app.tally.budget://test)
+            Intent test = new Intent(Intent.ACTION_VIEW, Uri.parse("app.tally.budget://test"), c, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            v.setOnClickPendingIntent(R.id.widget_test, PendingIntent.getActivity(c, 3, test, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        }
         Bundle o = m.getAppWidgetOptions(id);
         try { fill(c, v, kind, kind == FULL ? rowsFor(o) : 0, o); } catch (Exception e) { /* keeps "Open Tally" */ }
         m.updateAppWidget(id, v);
@@ -218,6 +224,29 @@ public class BalanceWidget extends AppWidgetProvider {
             cv.drawRoundRect(new RectF(in, in, w - in, h - in), rad, rad, p);
             v.setImageViewBitmap(R.id.widget_bg, b);
             v.setImageViewBitmap(R.id.widget_add, addButton(s));
+            if (kind == FULL) v.setImageViewBitmap(R.id.widget_test, testButton(s));
+        }
+        /** "Test a purchase": a shopping bag on a soft circle in the theme's colours, quieter than the +. 36dp. */
+        private Bitmap testButton(float s) {
+            int n = Math.round(36 * s);
+            Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new LinearGradient(0, 0, n, n, withAlpha(c1, 0x55), withAlpha(c2, 0x55), Shader.TileMode.CLAMP));
+            cv.drawCircle(n / 2f, n / 2f, n / 2f, p);
+            p.setShader(null);
+            p.setColor(light ? ink : Color.WHITE);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.2f * s);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            android.graphics.Path bag = new android.graphics.Path();
+            bag.moveTo(11.5f * s, 14.5f * s); bag.lineTo(24.5f * s, 14.5f * s); bag.lineTo(23.5f * s, 25.5f * s); bag.lineTo(12.5f * s, 25.5f * s); bag.close();
+            cv.drawPath(bag, p);
+            cv.drawArc(new RectF(15f * s, 10f * s, 21f * s, 16f * s), 180, 180, false, p);
+            cv.drawLine(15f * s, 13f * s, 15f * s, 14.5f * s, p);
+            cv.drawLine(21f * s, 13f * s, 21f * s, 14.5f * s, p);
+            return b;
         }
         /** The +, in the theme's two colours like the app's own + button. 36dp, drawn at up to 2x. */
         private Bitmap addButton(float s) {

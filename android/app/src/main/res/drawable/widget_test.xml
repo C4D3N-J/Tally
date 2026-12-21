@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's "test a purchase" button (a shopping bag), until the app sends its theme; BalanceWidget then paints
+     it in the theme's colours, a quieter partner to the +. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp" android:height="36dp" android:viewportWidth="36" android:viewportHeight="36">
+    <path android:fillColor="#4D3B82F6" android:pathData="M18,0a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineJoin="round"
+        android:pathData="M11.5,14.5H24.5L23.5,25.5H12.5Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M15,14.5V13a3,3 0,0 1,6 0V14.5" />
+</vector>
