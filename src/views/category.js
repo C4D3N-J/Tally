@@ -32,7 +32,7 @@ function listHtml(q, current) {
 export function emojiPicker(current) {
   const n = EMOJI_SECTIONS.reduce((s, x) => s + x.items.length, 0);
   return `<div class="emoji-pick">
-    <label class="field emoji-search">${icon("search")}<input class="no-jelly" type="search" data-emoji-q placeholder="Search ${n} icons: coffee, rent, dog…" autocomplete="off" enterkeyhint="search"></label>
+    <label class="field emoji-search">${icon("search")}<input class="no-jelly" type="search" data-emoji-q placeholder="Search ${n} icons: coffee, rent, dog…" enterkeyhint="search"></label>
     <div class="emoji-scroll" data-emoji-list>${listHtml("", current)}</div>
   </div>`;
 }

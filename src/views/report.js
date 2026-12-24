@@ -226,7 +226,7 @@ const SPLITS = [2, 3, 6, 12, 24];
 function testSheet(cur, from) {
   const st = { months: cur?.months || 1 };
   const s = sheet(`
-    <label class="field">${icon("tag")}<input class="no-jelly" name="name" placeholder="What is it? e.g. New phone" value="${esc(cur?.name || "")}" maxlength="40" autocomplete="off"></label>
+    <label class="field">${icon("tag")}<input class="no-jelly" name="name" placeholder="What is it? e.g. New phone" value="${esc(cur?.name || "")}" maxlength="40"></label>
     <div class="seg seg-sm wi-split" data-on="${st.months > 1 ? "income" : "expense"}"><i class="seg-blob"></i><button data-k="expense">All at once</button><button data-k="income">In instalments</button></div>
     <div class="wi-months ${st.months > 1 ? "on" : ""}"><div class="chips-scroll">${SPLITS.map((n) => `<button type="button" class="chip ${n === st.months ? "on" : ""}" data-m="${n}">${n} months</button>`).join("")}</div></div>
     <small class="eyebrow pad-label" data-pad-label>${st.months > 1 ? "Each month" : "Price"}</small>

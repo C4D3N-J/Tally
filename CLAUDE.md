@@ -24,6 +24,9 @@ release (`v0.1.<run>`). The owner installs it over the top, which keeps the data
     fingerprint / PIN prompt for the fingerprint lock (`src/lock.js`; the lock screen around it is themed), and the
     "allow notifications" prompt when a reminder is turned on (`src/remind.js`), and Android's Notification access and
     App info screens that bank alerts send you to (`src/bank.js`).
+- **Text boxes keep the keyboard's own features.** No `autocomplete="off"` on inputs: in the WebView it turns off
+  the keyboard's suggestions, and Samsung Keyboard / Gboard then also drop the space-bar cursor slide. Money fields
+  use the calculator pad (`src/amountpad.js`), which has its own slide-to-move cursor.
 - **Windows (sheets) fit the screen and never scroll sideways** unless there's truly no other way. Chip rows and
   category tiles wrap onto new lines inside sheets.
 - **The page stays visible behind a window that doesn't fill the screen.** Only a sheet that's fully covered by

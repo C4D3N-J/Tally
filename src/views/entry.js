@@ -82,7 +82,7 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     </div>
     <div class="field-row">
       <div class="payee-wrap grow">
-        <label class="field">${icon("tag")}<input class="no-jelly" name="payee" placeholder="What was it?" autocomplete="off" value="${esc(st.payee)}" maxlength="80"></label>
+        <label class="field">${icon("tag")}<input class="no-jelly" name="payee" placeholder="What was it?" value="${esc(st.payee)}" maxlength="80"></label>
         <div class="sugg" role="listbox" aria-label="Suggestions"></div>
       </div>
       <label class="field date-field">${icon("cal")}<span class="date-label"></span><input type="date" name="date" value="${st.date}" max="2100-12-31"></label>

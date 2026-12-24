@@ -85,7 +85,7 @@ export function pickSheet({ options, value = "", title = "Choose", from = null }
   const searchable = options.length > 12;
   const row = (o) => `<button type="button" class="pk-row ${o.value === value ? "on" : ""}" data-v="${esc(o.value)}"><span>${esc(o.label)}</span>${o.value === value ? icon("check") : ""}</button>`;
   const s = sheet(`
-    ${searchable ? `<label class="field">${icon("search")}<input class="no-jelly" type="text" data-pk-q placeholder="Search" autocomplete="off" enterkeyhint="search"></label>` : ""}
+    ${searchable ? `<label class="field">${icon("search")}<input class="no-jelly" type="text" data-pk-q placeholder="Search" enterkeyhint="search"></label>` : ""}
     <div class="pk-list">${options.map(row).join("")}</div>`, { from, title, tall: options.length > 9 });
   const list = s.el.querySelector(".pk-list");
   s.el.querySelector("[data-pk-q]")?.addEventListener("input", (e) => {

@@ -17,6 +17,7 @@ const RULES = [
   [/::(before|after)[^{]*\{[^}]*z-index\s*:\s*-\d/, "a pseudo-element behind its box with z-index:-1 gets its own full-size layer: paint it as a background-image"],
   [/\b(alert|confirm|prompt)\s*\(/, "browser dialog: use sheet / confirmSheet / toast from ui.js"],
   [/<datalist/, "browser suggestion list: use a themed popover"],
+  [/autocomplete=["']off["']/, "autocomplete=\"off\" turns off the keyboard's suggestions, and with them the space-bar cursor slide on Samsung / Gboard"],
   [/documentElement\.style\.setProperty/, "a custom property on :root every frame repaints the whole page"],
 ];
 

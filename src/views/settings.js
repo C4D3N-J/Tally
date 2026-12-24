@@ -411,7 +411,7 @@ async function pickBankApps(current, from) {
   const row = (a) => `<button type="button" class="chip ${chosen.has(a.id) ? "on" : ""}" data-app="${esc(a.id)}">${esc(a.name)}</button>`;
   const s = sheet(`
     <p class="fine" style="margin:0 0 10px">Tally only looks at notifications from the apps you pick here. It ignores every other app.</p>
-    <label class="field">${icon("search")}<input class="no-jelly" type="search" data-app-q placeholder="Search your apps" autocomplete="off"></label>
+    <label class="field">${icon("search")}<input class="no-jelly" type="search" data-app-q placeholder="Search your apps"></label>
     ${sug.length ? `<small class="eyebrow goal-eyebrow">Suggested</small><div class="save-chips" data-app-list>${sug.map(row).join("")}</div>` : ""}
     <small class="eyebrow goal-eyebrow">All apps</small><div class="save-chips" data-app-list>${rest.map(row).join("")}</div>
     <div class="entry-actions"><button class="btn btn-primary btn-big grow" data-done>Done</button></div>`, { from, title: "Your bank's app", tall: true });
