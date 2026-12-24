@@ -1154,3 +1154,8 @@ a.set-row { color: inherit; text-decoration: none; }
   color: var(--accent-2); background: color-mix(in srgb, var(--accent) 16%, transparent); font-variant-numeric: tabular-nums; }
 .split-side.sv .split-pct { color: var(--save); background: color-mix(in srgb, var(--save) 16%, transparent); }
 .still .split-seg { animation: none !important; }
+
+/* ---- the amount's cursor: slide sideways on the amount or keypad to move it (calc.js pressAt / amountpad slideCursor) */
+.amount-num .caret { display: inline-block; width: 3px; height: .9em; margin: 0 1px; vertical-align: -.08em; border-radius: 2px;
+  background: var(--accent-2); }
+.amount.sliding .amount-num .caret { background: var(--ink); transform: scaleY(1.12); }

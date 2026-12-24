@@ -7,7 +7,8 @@ import { sheet, icon, toast, confirmSheet } from "../ui.js";
 import { buzz, pop, sparksAt, shake, confetti, wobble } from "../fx.js";
 import { editCategory, noteRepeatPaid, linkedRepeat } from "./category.js";
 import { loadGoals, cheerIfReached } from "./goals.js";
-import { press, evaluate, hasOp, pretty, fromCents } from "../calc.js";
+import { press, pressAt, prettyCaret, evaluate, hasOp, pretty, fromCents } from "../calc.js";
+import { slideCursor } from "../amountpad.js";
 
 // `expected`: a repeating item expected on a future day (from Activity). It opens filled in; saving makes it a real
 // transaction (on whatever date you leave it) and skips that expected one, so it's never counted twice. The trash
@@ -120,10 +121,14 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   const segEl = el.querySelector(".seg-kind");
 
   const calcEl = el.querySelector(".amount-calc");
+  // the cursor in the amount (null = at the end): slide sideways on the amount or the keypad to move it
+  let cur = null, sliding = false;
+  const at = () => (cur == null || cur > st.expr.length ? st.expr.length : cur);
+  const apply = (r) => { st.expr = r.expr; cur = r.pos >= r.expr.length ? null : r.pos; };
   function paintAmount(bump) {
     const amt = el.querySelector(".amount");
     const sum = hasOp(st.expr);
-    num.textContent = pretty(st.expr);
+    num.innerHTML = prettyCaret(st.expr, at(), sliding);
     amt.classList.toggle("is-zero", !st.expr);
     amt.classList.toggle("is-expr", sum);
     fitAmount(amt);
@@ -200,9 +205,9 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
     const k = e.target.closest("[data-key]")?.dataset.key;
     if (!k) return;
     buzz.tap();
-    const before = st.expr;
-    st.expr = press(st.expr, k);
-    if (st.expr === before) { if (k === "=" && hasOp(before)) shake(el.querySelector(".amount")); return; }
+    const before = st.expr, r = pressAt(st.expr, at(), k);
+    if (!r) { if ((k === "=" && hasOp(before)) || at() < before.length) shake(el.querySelector(".amount")); return; }
+    apply(r);
     paintAmount(k === "=" ? false : true);
     if (k === "=") { pop(el.querySelector(".amount")); sparksAt(el.querySelector(".amount-num"), "var(--au-c3)", 10); }
   });
@@ -216,15 +221,20 @@ export async function openEntry(ctx, { txn = null, from = null, kind = "expense"
   });
   const delBtn = el.querySelector("[data-del-key]");
   let hold = null;
-  delBtn.addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "fired"; if (st.expr) { st.expr = ""; buzz.thud(); paintAmount(); shake(el.querySelector(".amount")); } }, 450); });
+  delBtn.addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "fired"; if (st.expr) { st.expr = ""; cur = null; buzz.thud(); paintAmount(); shake(el.querySelector(".amount")); } }, 450); });
   const stopHold = () => { if (hold !== "fired") clearTimeout(hold); };
   delBtn.addEventListener("pointerup", stopHold);
   delBtn.addEventListener("pointerleave", stopHold);
   delBtn.addEventListener("click", () => {
     if (hold === "fired") { hold = null; return; }
     hold = null;
-    if (!st.expr) return;
-    buzz.tap(); st.expr = press(st.expr, "del"); paintAmount();
+    const r = pressAt(st.expr, at(), "del");
+    if (!r) { if (st.expr) shake(el.querySelector(".amount")); return; }
+    buzz.tap(); apply(r); paintAmount();
+  });
+  slideCursor([el.querySelector(".amount"), el.querySelector(".keypad")], {
+    move: (n) => { const p = Math.max(0, Math.min(st.expr.length, at() + n)); if (p !== at()) { cur = p; buzz.tap(); paintAmount(); } },
+    onSlide: (on) => { sliding = on; el.querySelector(".amount").classList.toggle("sliding", on); if (!on && at() >= st.expr.length) cur = null; paintAmount(); },
   });
   // Hold a category to edit it (rename, icon, colour, repeats, delete). A drag or scroll cancels the hold.
   const catsEl = el.querySelector(".cats");

@@ -76,3 +76,46 @@ export function pretty(expr) {
     return Number(i).toLocaleString("en-US") + (d !== undefined ? "." + d : "");
   }).replace(/([+−×÷])/g, " $1 ").trim();
 }
+
+// ---- a cursor in the expression (slide along the amount or the keypad to move it, like a keyboard's space bar) ----
+
+/** Type `s` from scratch, one key at a time. A string is a valid expression when this gives it back unchanged. */
+export function rebuild(s) { return [...s].reduce((e, k) => press(e, k), ""); }
+
+/**
+ * Apply one key at cursor position `pos` (0 = before everything, expr.length = the end). Returns { expr, pos }, or
+ * null when the key changes nothing or would make the expression invalid (a third decimal, a leading zero ...).
+ * At the end this is exactly press(). Deleting in the middle tidies what's left ("1.5" less the 1 is "0.5").
+ */
+export function pressAt(expr, pos, key) {
+  pos = Math.max(0, Math.min(pos ?? expr.length, expr.length));
+  if (key === "clear") return expr ? { expr: "", pos: 0 } : null;
+  if (pos === expr.length || key === "=") {
+    const e = press(expr, key);
+    return e === expr ? null : { expr: e, pos: e.length };
+  }
+  const left = expr.slice(0, pos), right = expr.slice(pos);
+  if (key === "del") {
+    if (!pos) return null;
+    const n = left.slice(0, -1) + right, r = rebuild(n);
+    return { expr: r, pos: Math.max(0, Math.min(r.length, pos - 1 + (r.length - n.length))) };
+  }
+  const l = press(left, key);
+  if (l === left) return null;
+  const n = l + right;
+  return rebuild(n) === n ? { expr: n, pos: l.length } : null;
+}
+
+/** pretty(expr) as HTML with a caret before character `pos` of the expression (none at the end unless `show`). */
+export function prettyCaret(expr, pos, show = false) {
+  const p = pretty(expr);
+  if (pos == null || pos >= expr.length) return p + (show ? '<i class="caret"></i>' : "");
+  // the caret goes straight after the character before it ("12|,500", "12| + 8", "12 +| 8")
+  if (pos <= 0) return '<i class="caret"></i>' + p;
+  let out = "", j = 0, done = false;
+  for (const ch of p) {
+    out += ch;
+    if (!done && ch === expr[j] && ++j === pos) { out += '<i class="caret"></i>'; done = true; }
+  }
+  return out;
+}

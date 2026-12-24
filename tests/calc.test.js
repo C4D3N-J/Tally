@@ -44,3 +44,29 @@ test("helpers", () => {
   assert.equal(hasOp("5+"), false);
   assert.equal(hasOp("5+2"), true);
 });
+
+import { pressAt, rebuild, prettyCaret } from "../src/calc.js";
+test("cursor: typing in the middle", () => {
+  assert.deepEqual(pressAt("1250", 1, "9"), { expr: "19250", pos: 2 });
+  assert.deepEqual(pressAt("12+8", 2, "×"), null);                      // "12×+8" isn't valid
+  assert.deepEqual(pressAt("12+8", 0, "5"), { expr: "512+8", pos: 1 });
+  assert.equal(pressAt("12.34", 3, "5"), null);                         // a third decimal
+  assert.deepEqual(pressAt("1234", 2, "."), { expr: "12.34", pos: 3 });
+  assert.equal(pressAt("1234", 1, "."), null);                          // 1.234
+  assert.equal(pressAt("50", 0, "0"), null);                            // leading zero
+  assert.deepEqual(pressAt("12", 2, "3"), { expr: "123", pos: 3 });     // at the end: as before
+});
+test("cursor: deleting in the middle", () => {
+  assert.deepEqual(pressAt("1250", 2, "del"), { expr: "150", pos: 1 });
+  assert.deepEqual(pressAt("1.5", 1, "del"), { expr: "0.5", pos: 1 });
+  assert.equal(pressAt("125", 0, "del"), null);
+  assert.deepEqual(pressAt("12+8", 3, "del"), { expr: "128", pos: 2 });
+  assert.equal(rebuild("12+8"), "12+8");
+});
+test("cursor: caret in the pretty amount", () => {
+  assert.equal(prettyCaret("12500", 2), '12<i class="caret"></i>,500');
+  assert.equal(prettyCaret("1250", 4), "1,250");
+  assert.equal(prettyCaret("12+8", 3), '12 +<i class="caret"></i> 8');
+  assert.equal(prettyCaret("12", 0), '<i class="caret"></i>12');
+  assert.equal(prettyCaret("12+8", 2), '12<i class="caret"></i> + 8');
+});
