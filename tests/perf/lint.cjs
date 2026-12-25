@@ -17,11 +17,13 @@ const RULES = [
   [/::(before|after)[^{]*\{[^}]*z-index\s*:\s*-\d/, "a pseudo-element behind its box with z-index:-1 gets its own full-size layer: paint it as a background-image"],
   [/\b(alert|confirm|prompt)\s*\(/, "browser dialog: use sheet / confirmSheet / toast from ui.js"],
   [/<datalist/, "browser suggestion list: use a themed popover"],
-  [/autocomplete=["']off["']/, "autocomplete=\"off\" turns off the keyboard's suggestions, and with them the space-bar cursor slide on Samsung / Gboard"],
   [/documentElement\.style\.setProperty/, "a custom property on :root every frame repaints the whole page"],
 ];
 
 let bad = 0;
+if (JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8")).android?.captureInput) {
+  console.log("capacitor.config.json  captureInput gives the keyboard a blank stand-in for the text box: no space-bar cursor, suggestions or autocorrect"); bad++;
+}
 for (const f of files) {
   const src = fs.readFileSync(f, "utf8");
   const lines = src.split("\n");
